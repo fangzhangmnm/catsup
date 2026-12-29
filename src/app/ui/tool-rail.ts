@@ -17,6 +17,7 @@
 // 「…」和小三角弹出来的都是图标格子（./nav-menu.ts 的 toggleNavMenuPopup：一个窗、多级时上面带路径），和右键弹出同一种；栏上的钮里面的画法（图标 + 下面小字 + 右上角键）也是图标格子那一份 iconCellHtml。
 //   2026-12-02 Claude Fable 5.2，user：「左栏的...的弹窗应该参考右键的弹窗，也许用抽象出同一个插件」「左栏既然我们行距比较高也许可以放文字？」。以前这两处弹的是一行一行文字的弹出菜单（10-24 立「…」时仓里只有那一种弹出的东西，一路带过来的）。
 // 样子：实心（solid）= 手上拿着的；空心（hollow）= 只管这一下的。这两个词是样子，控件不知道调用的人拿它们表示什么。
+import { uiText } from "../../controller/ui-language.ts";
 import { iconHtml } from "./icon.ts";
 import { fitIconCellLabel, iconCellHtml, iconCellTitle, type IconGridBand, type IconGridCell } from "./icon-grid.ts";
 import { closeNavMenuPopup, toggleNavMenuPopup } from "./nav-menu.ts";
@@ -195,7 +196,7 @@ export function mountToolRail(el: HTMLElement, onPick: (id: string) => void, mod
         (bands[bands.length - 1]!.cells as IconGridCell[]).push(it.members?.length ? { ...gridCell({ ...it, icon: it.icon ?? face.icon }), grid: it.members.map(gridCell) } : gridCell(it));
       }
       const m = document.createElement("button");   // 紧跟最后一组，不另画线（不占垂直空间；user 12-02「不要浪费空间」）
-      m.type = "button"; m.className = `rail-more${a.moreHollow ? " once" : ""}`; m.title = "更多工具"; m.innerHTML = iconHtml("more");
+      m.type = "button"; m.className = `rail-more${a.moreHollow ? " once" : ""}`; m.title = uiText("更多工具", "More tools"); m.innerHTML = iconHtml("more");
       m.addEventListener("click", () => toggleNavMenuPopup({ anchor: m, bands, onPick }));
       el.appendChild(m);
     }

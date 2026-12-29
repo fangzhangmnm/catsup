@@ -6,6 +6,7 @@
 //      加类加词不用改码），打进主程序的包（三种部署方式都不用在运行时读旁边的文件）；第一次有人要色轮时才建索引；
 //   ③ 颜色的值的写法 = "#rrggbb"（和工具选项里颜色那一种的值同一个写法）。
 // 吸管钮现在不画（没有递 onPickRequest）：吸管是绘制工单第 25 刀的快捷工具，到时候由叫的人递。
+import { uiText } from "../../controller/ui-language.ts";
 import { createColorNames, mountColorWheel as mount, type ColorNames, type ColorWords, type ValueControl, type ValueControlOpts } from "@internal/workbench-elements";
 import { joinKeyedBlock } from "./keyed-block.ts";
 import WORDS from "./color-words/colors.json" with { type: "json" };
@@ -27,7 +28,7 @@ export function colorNaming(): { readonly sets: { id: string; label: string }[];
 export function mountColorWheel(d: ValueControlOpts<string> & { onPickRequest?(): void }): ValueControl<string> {
   const w = mount({
     value: d.value, emit: d.emit, keyboard: "host", ...(d.onPickRequest ? { onPickRequest: d.onPickRequest } : {}),
-    text: { svPad: "饱和度和明度", hue: "色相", hex: "颜色：#rrggbb、色名，或者色温（5600k）", pick: "吸管" },
+    text: { svPad: uiText("饱和度和明度", "Saturation and value"), hue: uiText("色相", "Hue"), hex: uiText("颜色：#rrggbb、色名，或者色温（5600k）", "#rrggbb, color name or temperature (5600k)"), pick: uiText("吸管", "Eyedropper") },
     names: colorNames(),
   });
   const leave = joinKeyedBlock(w.el, () => w.keyboard);   // 不经预制块的宿主：自己登记

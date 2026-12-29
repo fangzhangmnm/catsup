@@ -71,6 +71,7 @@
 //   各把工具里没有选的代码，默认选择行为只有 default-selection.ts 一份。提示行上默认选择行为的那几格也由这里照同一张表拼（keysTable）。
 //   · state.handles 是算出来的数据：底座开一本文档的账，页面来取账（cursor().take）或者读 state 时，先看文档的账和 handles 那组选项变没变，
 //     有变才重算（撤销、重做、马后炮改值、工作台在外面改都这样接住）；写的时候什么都不做。拖着的时候轴是按下那一刻的、原点跟着预演走。
+import { uiText } from "../../controller/ui-language.ts";
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { UnfinishedParticipantError, type CommandComment } from "../../document-model/undo/index.ts";
 import type { ApiCall, ApiGesture } from "../../systems/api/index.ts";
@@ -108,7 +109,7 @@ import { paintFollowedText } from "./paint-followed.ts";
 /** 输入抽象层分好的一下（kind 见 input-abstraction/press.ts InputKind）。右键不在这里：手势里 = secondary()，手势外 = context()（输入模块施工单第 16 刀）。 */
 export type PointerInput = Classified<RawPointerSample> & Pick<PointerSample, "windowColor">;
 /** 按着 Shift 按下归默认选择行为时 Shift 的意思（default-selection.ts：Shift 点 = 加选 / 换 Active，Shift 拖 = 框选加上）。 */
-const SHIFT_ADDS = "加选";
+const SHIFT_ADDS = uiText("加选", "Add");
 export interface KeyInput { readonly kind: "down" | "up"; readonly key: string; readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean } }
 export interface ToolState {
   readonly tool: string;
@@ -542,17 +543,17 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 现在的相机�
     const own = tool.keys ?? {}, D = defaultSelectionKeys(deps.layerPath());
     if (tool.kind === "select-and-gizmos") { const row = (u: Under) => [...(D[u] ?? []), ...(own[u] ?? [])]; return { point: row("point"), edge: row("edge"), face: row("face"), part: row("part"), none: row("none"), any: own.any ?? [] }; }
     if (tool.kind !== "immediate-selection-command") return tool.keys;
-    const tapSelects: readonly KeyHint[] = tool.tapBegins ? [] : [{ keys: "点", does: "选它" }];   // 点一下 = 普通的选区操作（UX 表第 45 件）
+    const tapSelects: readonly KeyHint[] = tool.tapBegins ? [] : [{ keys: uiText("点", "Click"), does: uiText("选它", "Select") }];   // 点一下 = 普通的选区操作（UX 表第 45 件）
     if (device !== "mouse") return { ...own, any: [...(own.any ?? []), ...tapSelects] };
     const row = (u: "point" | "edge" | "face") => (!tool.actsOn || tool.actsOn.includes(u) ? own[u] ?? [] : D[u] ?? []);
-    return { point: row("point"), edge: row("edge"), face: row("face"), part: tool.actsOnParts ? own.part ?? [] : D.part ?? [], none: D.none ?? [], any: [...(own.any ?? []), ...tapSelects, { keys: "Shift 点", does: "加选" }] };
+    return { point: row("point"), edge: row("edge"), face: row("face"), part: tool.actsOnParts ? own.part ?? [] : D.part ?? [], none: D.none ?? [], any: [...(own.any ?? []), ...tapSelects, { keys: uiText("Shift 点", "Shift click"), does: uiText("加选", "Add") }] };
   };
   /** ④ 直接指令式快捷工具等下一下按下时提示行查的表：只有它自己的那几行（这一下不归默认选择行为），加上怎么退出（UX 表第 40 件）。 */
-  const shortcutKeys = (tool: ModeToolVariant): ToolKeys => ({ ...(tool.keys ?? {}), any: [...(tool.keys?.any ?? []), { keys: "Esc / 右键", does: "退出快捷工具" }] });
+  const shortcutKeys = (tool: ModeToolVariant): ToolKeys => ({ ...(tool.keys ?? {}), any: [...(tool.keys?.any ?? []), { keys: uiText("Esc / 右键", "Esc / Right click"), does: uiText("退出快捷工具", "Exit quick tool") }] });
   /** 「出把手」进的 ③ 等下一下按下时提示行查的表（UX 表第 41 件）。 */
   const assistKeys = (id: string): ToolKeys => ({ any: assistHandlesOf(id)
-    ? [{ keys: "拖手柄", does: "定量，松手落定" }, { keys: "点别处", does: "退出快捷工具" }]
-    : [{ keys: "拖", does: "从按下的那一点起手，松手落定" }, { keys: "点", does: "退出快捷工具" }] });
+    ? [{ keys: uiText("拖手柄", "Drag handle"), does: "定量，松手落定" }, { keys: "点别处", does: uiText("退出快捷工具", "Exit quick tool") }]
+    : [{ keys: uiText("拖", "Drag"), does: uiText("从按下的那一点起手，松手落定", "Drag and release to confirm") }, { keys: uiText("点", "Click"), does: uiText("退出快捷工具", "Exit quick tool") }] });
   /** 提示行那一排这一刻是什么（照 key-hints.ts 拼）。 */
   const keysNow = (): readonly KeyHint[] => composeKeys({
     device, under, toolKeys: assist && !g ? assistKeys(st.shortcutTool!) : st.shortcutTool && !g ? shortcutKeys(modeOf(st.shortcutTool)) : keysTable(modeOf(st.tool)),
@@ -733,7 +734,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 现在的相机�
     const before = custom ? custom.frame : null, sig = selectionSig(), o0 = giz.origin, A0 = giz.axes, r0 = at.pf.ray(at.x, at.y, at.vp);
     const turn = { prev: null as number | null, acc: 0 };
     const gesture: ToolGesture = {
-      label: "改轴",
+      label: uiText("改轴", "Edit axes"),
       frame(c, s) {
         if (grip.id === "mc") {   // 拖中心：吸到点、边、面就落在那里，不然在过中心、垂直于视线的面里挪
           const t = c.snaps(s) ? c.snapFreeform(s, { has: () => false }) : null;
@@ -1024,7 +1025,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 现在的相机�
         const on = !snapNow(), extra = g.gesture.ctrlSnap ?? {}, opts = { ...(st.once?.options ?? {}) };
         if (on && down && !snapsNow(deps.snapLock())) Object.assign(opts, extra);   // 总开关关着、Ctrl 把它临时打开：盖上这个手势写的 ctrlSnap（旋转 = 取整也开）
         else for (const k of Object.keys(extra)) delete opts[k];   // 松开 Ctrl / 关掉：拿掉
-        set({ once: { snap: on, options: opts }, hint: `这一下吸附${on ? "开" : "关"}` }); rerun(); return;
+        set({ once: { snap: on, options: opts }, hint: `这一下吸附${on ? uiText("开", "On") : uiText("关", "Off")}` }); rerun(); return;
       }
       if (e.key === "Alt") {   // 手势中按一下 Alt = 切手势写的 altToggles 那一格，只管这一下（照 Blender 膨胀 / 收缩拖着时 Alt 切等厚；2026-12-08）。认按下的那一刻，不认按着
         const down = e.kind === "down";
@@ -1082,7 +1083,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 现在的相机�
       const r = f ? f(ctx, at) : null;
       flushMarks();
       if (r?.first?.length) {   // 弹之前先跑的一步（先只选点中的那一个）：一步、进撤销；被拒 = 不弹、提示行说为什么
-        const step = doc.beginGesture("选");
+        const step = doc.beginGesture(uiText("选", "Select"));
         try { for (const c of r.first) step.appendCall(c); step.publishFrame(); step.commit(); }
         catch (e) { if (step.open) step.cancel(); set({ hint: `没做成：${(e as Error).message}` }); return; }
       }

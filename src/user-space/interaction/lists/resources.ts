@@ -8,6 +8,7 @@
 // 这里只管：怎么排成行、行上写什么、确认框上写什么、做完说什么。展开着哪些只在这扇窗里记着，不进文件。
 // 清点一次随整份文件的 JSON：只在页开着、文档变了、手上没有手势的时候数（now）。
 // user 12-10：「读不了的数据」并进同一个列表，是最后一组。材质那一组还是占位（新程序里还没有材质）。
+import { uiText } from "../../../controller/ui-language.ts";
 import type { AssetDoc, AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { DepReads } from "../../../derived-data/dependency-graph/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
@@ -36,7 +37,7 @@ interface Item { readonly guid: Guid; readonly look: HierarchyNode<Ref>["row"]; 
 interface Count { readonly definitions: readonly Item[]; readonly images: readonly Item[]; readonly blocked: boolean; readonly orphans: readonly Guid[] }
 type Ref = { readonly kind: "row" } | { readonly kind: "asset"; readonly guid: Guid } | { readonly kind: "carried"; readonly id: string };
 
-const NOT_YET = "还没做", PURGE = "resources.purge", DELETE = "delete", TOGGLE = "toggle", STEP = "清理没人用的";
+const NOT_YET = uiText("还没做", "Not available yet"), PURGE = "resources.purge", DELETE = "delete", TOGGLE = "toggle", STEP = "清理没人用的";
 const BLOCKED = "文件里有这个程序读不了的数据，可能有看不见的引用";
 const HELP = "文件里都有什么，按种类分组。组件定义和图：每样写着有几处在用，展开看是谁在用。没人用的（从场景走不到的）画得淡，可以清掉，能撤销。\n读不了的数据：这个程序没读、存的时候原样写回的。留着 = 认识它的程序还读得到；「…」里清掉 = 从文件里拿掉。";
 const DEFS = "g:definitions", IMAGES = "g:images", MATERIALS = "g:materials", CARRIED = "g:carried";
@@ -110,7 +111,7 @@ export function openResourcesList(d: ResourcesDeps): InteractionList {
   return openHierarchyControl<Ref>({
     frame() {
       const c = now(), n = c.orphans.length, off = c.blocked ? BLOCKED : n ? null : "没有没人用的";
-      return { title: "资源", minDragDepth: 0, options: [], help: HELP, search: null, empty: null,
+      return { title: uiText("资源", "Assets"), minDragDepth: 0, options: [], help: HELP, search: null, empty: null,
         commands: [{ id: PURGE, label: n ? `清理没人用的…（${n}）` : "清理没人用的…", ...(off ? { disabled: off } : {}) }, { id: "resources.packAll", label: "全部打包进文件", disabled: NOT_YET }] };
     },
     top,

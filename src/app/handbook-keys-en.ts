@@ -5,11 +5,11 @@
 export const LAYERS_EN: Readonly<Record<string, { readonly title: string; readonly when: string }>> = {
   document: { title: "File", when: "always; while you type in a text box, undo and redo belong to the box" },
   global: { title: "Everywhere", when: "" },
-  "workbench:freeform": { title: "Freeform (自由建模)", when: "" },
+  "workbench:freeform": { title: "Freeform", when: "" },
   gesture: { title: "Modeling, during a drag", when: "after you press or start with a key, before you confirm; press the same axis key again to release it" },
   typing: { title: "Typing a value", when: "during move, rotate, scale, extrude, inset or shrink/fatten; for example S Z 0 flattens along Z. Enter or a click confirms, Backspace edits, Esc cancels" },
   "freeform:pick": { title: "Freeform, what can be selected", when: "when you are not typing a value" },
-  paint: { title: "Paint (绘制)", when: "" },
+  paint: { title: "Paint", when: "" },
   "window:reference": { title: "Reference window", when: "while the mouse is over it" },
 };
 

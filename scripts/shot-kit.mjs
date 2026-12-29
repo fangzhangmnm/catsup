@@ -47,7 +47,7 @@ export async function openShot(out, { viewport = { width: 800, height: 600 }, de
   const { chromium } = loadPlaywright();
   const browser = await chromium.launch(LAUNCH);
   const errors = [], fails = [];
-  const page = await browser.newPage({ viewport, deviceScaleFactor });
+  const page = await browser.newPage({ locale: "zh-CN", viewport, deviceScaleFactor });
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
   page.on("console", (c) => { if (c.type() === "error") errors.push(`console.error: ${c.text()}`); });
   page.setDefaultTimeout(8000);   // Playwright 默认 30 秒：等一个不在的元件、又被 catch 吞掉，就是每张图悄悄多 30 秒（2026-12-16 查出来的）

@@ -3,6 +3,7 @@
 //   披露挪到工具仪表盘（user 12-13 定的三样之一）。只在绘制模式下露；只读（DISCLOSURE_GROUP，点不了）。
 // 每样知识的主人：image_mapping 怎么读 = 绘制系统（readImageMapping）；uv_policy 的一个条目怎么读 = auto uv（readUvPolicyEntry）。这里只把它们说成一格。
 // per_face = 自动；manual、没有指派 = 手动（user 12-10：没有条目的列当成手动）。
+import { uiText } from "../../controller/ui-language.ts";
 import type { AssetDoc, AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { EnumOption } from "../../controller/tool-options.ts";
 import { IMAGE_MAPPING, readImageMapping } from "../../systems/paint/index.ts";
@@ -13,9 +14,9 @@ import { NO_SCENE } from "../tools/base.ts";
 type Uv = "auto" | "manual" | "none";
 /** 这一格的声明：三档的意思是固定的，这一刻为什么是这一档写在 hint 里（每次现做）。 */
 const def = (hint: string): EnumOption => ({ kind: "enum", label: "UV", scope: "session", pinned: "bar", def: "none", values: [
-  { id: "auto", label: "自动 UV", hint },
-  { id: "manual", label: "手动 UV", hint },
-  { id: "none", label: "没有 UV", hint },
+  { id: "auto", label: uiText("自动 UV", "Auto UV"), hint },
+  { id: "manual", label: uiText("手动 UV", "Manual UV"), hint },
+  { id: "none", label: uiText("没有 UV", "No UVs"), hint },
 ] });
 
 /** asset = 现在这一层摆的定义（编辑器场景读不出来 = null）；target = paint target。 */

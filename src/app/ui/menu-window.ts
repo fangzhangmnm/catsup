@@ -3,6 +3,7 @@
 // 拼法：浮窗的一生 = 界面零件库的 float-window（经 ui/float-host.ts；2026-11-11 前是这里的 floating-window.ts，WeebPaint 同款深模块）；里面的菜单 = popup-menu.ts mountMenuPanel（和弹出菜单同一份画法）；
 // 本文件只多三样：标题栏 + 关闭钮、第一次开的默认位置（挨着钮）、位置记在哪（调用方给 store）。
 // 刷新：调用方每次界面刷新都可以叫 refresh()——只在菜单内容真的变了时才重画；下拉层开着时不重画（不把正在用的下拉抽掉）；页签变了（某页出现 / 消失）就整个重挂。
+import { uiText } from "../../controller/ui-language.ts";
 import { mountMenuPanel, openPopupMenu, type MenuPanelHandle, type PopupMenuOpts } from "./popup-menu.ts";
 import { createTabStrip, firstSpot, registerFloatingWindow, type FloatingWindowHandle, type PanelPos } from "./float-host.ts";
 import { choiceLayerOpen } from "./choice-layer.ts";
@@ -86,7 +87,7 @@ export function createFloatWin(spec: { id: string; title: string; store: MenuWin
   strip.el.classList.add("float-tabs");
   const title = document.createElement("span"); title.className = "float-title";
   const layoutTabs = (): void => { if (!el.hidden) strip.layout(); };
-  const close = document.createElement("button"); close.type = "button"; close.className = "float-close"; close.title = "关"; close.setAttribute("aria-label", `关掉「${spec.title}」`); close.textContent = "×";
+  const close = document.createElement("button"); close.type = "button"; close.className = "float-close"; close.title = uiText("关", "Off"); close.setAttribute("aria-label", `关掉「${spec.title}」`); close.textContent = "×";
   const tools = spec.tools ?? [];
   head.append(handle, title, strip.el, ...tools, close);
   const body = document.createElement("div"); body.className = `float-body${spec.bodyClass ? ` ${spec.bodyClass}` : ""}`; if (spec.bodyRole) body.setAttribute("role", spec.bodyRole);

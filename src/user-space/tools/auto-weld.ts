@@ -9,6 +9,7 @@
 // 用它的那一项只交一样东西：给一个焊接距离（不焊 = null）要交哪几条调用。
 // 绘制工单第 30 刀（2026-12-13）：同一张马后炮上多一格「图层」（画跟着 face 并进现成的 image 时怎么配图层）——炸开、合并进这个的马后炮只有这一张，所以住在一起。
 
+import { uiText } from "../../controller/ui-language.ts";
 import type { ApiCall } from "../../systems/api/index.ts";
 import type { LastStepEdit } from "./tool.ts";
 
@@ -43,7 +44,7 @@ export function autoWeldLastStepEdit(title: string, callsOf: (weld: number | nul
     fields: [
       { key: "weld", def: { kind: "bool", label: "自动焊接", def: false, scope: S, pinned: "bar" } },
       { key: "distance", def: { kind: "number", label: "焊接距离", def: AUTO_WELD_DISTANCE, min: 0, max: 10000, step: 0.0001, quantity: { q: "length" }, scope: S } },
-      ...(layers !== undefined ? [{ key: "layers", def: { kind: "enum" as const, label: "图层", values: PAINT_LAYERS_VALUES, def: "by_name", scope: S } }] : []),
+      ...(layers !== undefined ? [{ key: "layers", def: { kind: "enum" as const, label: uiText("图层", "Layers"), values: PAINT_LAYERS_VALUES, def: "by_name", scope: S } }] : []),
     ],
     values: { weld: false, distance: AUTO_WELD_DISTANCE, ...(layers !== undefined ? { layers } : {}) },
     note: (said) => {

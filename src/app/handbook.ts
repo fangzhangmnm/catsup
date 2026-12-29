@@ -1,7 +1,7 @@
 // src/app/handbook.ts —— 使用手册的正文（☰「帮助」→「使用手册」），中文、英文各一份。created 2026-12-28 by Claude Code（首发工单第 3 刀）
 // 正文是 md-lite（src/app/ui/md-lite.ts）：段落、「- 」「1. 」列表、两个星号加粗、`code`、[文字](https://…)。画它的是 src/app/help-sheet.ts；快捷键表不在这里，从键表现算。
 // 规矩：只写现在做得到的，每一句都在无头浏览器里照着走过一遍；提到的钮、菜单项照界面上现在的字写（界面改了字，这里跟着改）。
-// 界面只有中文，所以英文那一份在英文名后面带上界面上的中文。
+// 两份手册分别用对应语言的界面名称。
 import { ISSUES_URL, SITE_URL } from "../config.ts";
 
 export type HandbookLang = "zh" | "en";
@@ -49,36 +49,36 @@ const EN: readonly HandbookSection[] = [
 
 This is an early version. Models are saved as \`.catsup\` files; importing and exporting glb or OBJ is not available yet.
 
-The interface is in Chinese only for now, so this manual gives the Chinese label next to each button.` },
+CatsUp follows your browser language. You can switch the manual language independently.` },
   { id: "view", title: "Moving the view", body: `- **Mouse**: drag with the middle button to orbit, add Shift to pan, and use the wheel to zoom. Dragging with the right button does the same.
 - **Touch**: drag one finger to orbit, drag two fingers to pan, and pinch to zoom. Fingers only move the view; to select, model or paint, use a pen or a mouse.
 - **Pen**: works like the left mouse button, using the current tool. Drag with a finger to orbit.
 - **Top right corner**: click a colored axis ball to look along that axis, or drag inside the circle to orbit. The three buttons below it pan, zoom, and bring the model back into view.` },
-  { id: "extrude", title: "Extrude your first shape", body: `1. A new document starts with a cube. With Select (选择), click the top face so that only this face is selected.
-2. Pick Extrude (挤出) in the left toolbar, drag the top face upward, and release.
+  { id: "extrude", title: "Extrude your first shape", body: `1. A new document starts with a cube. With Select, click the top face so that only this face is selected.
+2. Pick Extrude in the left toolbar, drag the top face upward, and release.
 3. For an exact length, edit the value in the small panel at the bottom right after you release. Or type a number while dragging, such as \`50cm\`, and press Enter.
 4. To undo, press Ctrl+Z or tap with two fingers. To redo, press Ctrl+Y or tap with three fingers.
 
-The keyboard is faster: select a face, press E, move the mouse, and click to confirm; Esc cancels. Inset (I) and Bevel (Ctrl+B) work the same way. The line at the bottom left (in Chinese) always shows what the current tool can do. Right-click, or press and hold with the pen, for more commands.` },
-  { id: "paint", title: "Paint on the model", body: `1. In the top bar, switch from Freeform (自由建模) to Paint (绘制).
-2. Pick Brush (画笔) on the left and click the model. The first time, a Create canvas (创建画布…) button appears: click it, then click OK (确定).
+The keyboard is faster: select a face, press E, move the mouse, and click to confirm; Esc cancels. Inset (I) and Bevel (Ctrl+B) work the same way. The line at the bottom left always shows what the current tool can do. Right-click, or press and hold with the pen, for more commands.` },
+  { id: "paint", title: "Paint on the model", body: `1. In the top bar, switch from Freeform to Paint.
+2. Pick Brush on the left and click the model. The first time, a Create canvas button appears: click it, then click OK.
 3. Drag on the model to paint. The two sliders on the left set size and opacity, the color swatch at the top left changes the color, and E switches between brush and eraser.
 
-Layers are on the Layers (图层) tab of the Outliner (大纲) window, which you open from the top bar. Switch back to Freeform (自由建模) to keep modeling; your painting stays on the model.` },
+Layers are on the Layers tab of the Outliner window, which you open from the top bar. Switch back to Freeform to keep modeling; your painting stays on the model.` },
   { id: "files", title: "Save, open, export a copy", body: `- **Save**: the floppy disk button in the top bar, or Ctrl+S. Chrome and Edge on a computer ask where to save the first time, then write back to the same file. Other browsers download a copy; on an iPad you can share it to Files.
-- **Open**: ☰ → Open (打开…), or drag a \`.catsup\` file into the window. A file opened from your disk starts out locked against accidental changes. To save back to it, first click Keep editing (接着改) in the top bar.
-- **Export a copy**: ☰ → Export (导出…) → A copy (一份副本), at any time.
-- **Closed without saving?** The next time you open CatsUp, it offers to restore (恢复) your work. That copy is only taken after half a minute without changes, or when the page goes to the background, so it does not replace saving.` },
-  { id: "gallery", title: "Gallery and cloud storage", body: `☰ → Gallery (图库…) lets you sign in to OneDrive with a personal account (登录网盘), or pick a folder on your computer (选一个文件夹当图库). Models in the gallery save themselves after half a minute without changes.
+- **Open**: ☰ → Open, or drag a \`.catsup\` file into the window. A file opened from your disk starts out locked against accidental changes. To save back to it, first click Keep editing in the top bar.
+- **Export a copy**: ☰ → Export → Download a copy, at any time.
+- **Closed without saving?** The next time you open CatsUp, it offers to restore your work. That copy is only taken after half a minute without changes, or when the page goes to the background, so it does not replace saving.` },
+  { id: "gallery", title: "Gallery and cloud storage", body: `☰ → Gallery lets you sign in to OneDrive with a personal account, or pick a folder on your computer. Models in the gallery save themselves after half a minute without changes.
 
 With OneDrive, models are kept in CatsUp's own folder. Sign in to the same account on another device to continue there. CatsUp can only see that one folder.
 
 The itch version and the downloadable version have no cloud storage. For that, use [${HOST}](${SITE_URL}).` },
-  { id: "encrypt", title: "Encryption", body: `☰ → Encrypt (加密保护…) sets a password. From then on, everything you save is encrypted; when you export a copy, you choose between encrypted (加密的副本) and plain (明文的副本). Outside the gallery, encrypted files are named \`.catsup.zip\`, and 7-Zip can open them with the same password: rename the \`data.bin\` inside to \`.catsup\` to get the original file back.
+  { id: "encrypt", title: "Encryption", body: `☰ → Encrypt sets a password. From then on, everything you save is encrypted; when you export a copy, you choose between encrypted and plain. Outside the gallery, encrypted files are named \`.catsup.zip\`, and 7-Zip can open them with the same password: rename the \`data.bin\` inside to \`.catsup\` to get the original file back.
 
-**If you forget the password, the file cannot be opened. There is no way to recover it.** To stop encrypting, use ☰ → Remove encryption (解除加密…).` },
-  { id: "help", title: "Something went wrong", body: `- **Report a problem** on the [GitHub issues page](${ISSUES_URL}), in English or Chinese. Please include the version number (bottom left) and the text copied from ☰ → Help (帮助) → Debug log (调试日志). The log may contain file names, so take a look before you post it.
-- **Stuck on an old version, or the interface looks wrong?** Save first, then use ☰ → Help (帮助) → Force update (强制更新). Your saved models and settings are not affected.` },
+**If you forget the password, the file cannot be opened. There is no way to recover it.** To stop encrypting, use ☰ → Remove encryption.` },
+  { id: "help", title: "Something went wrong", body: `- **Report a problem** on the [GitHub issues page](${ISSUES_URL}), in English or Chinese. Please include the version number (bottom left) and the text copied from ☰ → Help → Debug log. The log may contain file names, so take a look before you post it.
+- **Stuck on an old version, or the interface looks wrong?** Save first, then use ☰ → Help → Force update. Your saved models and settings are not affected.` },
 ];
 
 export const HANDBOOK: Readonly<Record<HandbookLang, readonly HandbookSection[]>> = { zh: ZH, en: EN };

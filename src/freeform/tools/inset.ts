@@ -11,6 +11,7 @@
 // 和老的不一样：没有选区时在空处拖不框选（新页面的移动 / 旋转 / 缩放也没有）。
 // 2026-11-29（Claude Opus 5.5，照 Blender 的 editmesh_inset.cc 补）：拖着时按 I = 各自 / 区域、B = 破口也插、O = 往外插，只管这一下（Blender 改的是这一次操作的值，不是工具设置）；
 //   按住 Shift = 微调（按下那一刻的值起，之后的变化乘 0.1；松开跳回不微调的值，Blender 也这样）。工具条和小窗多「往外插」「选外圈」。
+import { uiText } from "../../controller/ui-language.ts";
 import type { ApiCall } from "../../systems/api/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { selectedElements } from "../../../lib/editor-scene/index.ts";
@@ -42,7 +43,7 @@ const TOGGLES: Readonly<Record<string, "individual" | "boundary" | "outset">> = 
 
 /** 提示表（UX 表第 6 件；规矩照 start：按在面上 = 插它；没选面时选了边 = 倒边、只有点 = 倒点）。归默认选择行为的那几格由底座拼。 */
 const INSET_KEYS: ToolKeys = {
-  face: [{ keys: "拖", does: "插入它（选着的 = 插入选区）" }],
+  face: [{ keys: uiText("拖", "Drag"), does: "插入它（选着的 = 插入选区）" }],
 };
 export const INSET_TOOL: ToolClass = {
   id: "inset",
@@ -114,7 +115,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     const { each, steps } = perStep(1, r), one: ApiCall = { name: "mesh.inset_faces", args: { asset: layer, faces: on.faces, distance: th * each / scale, ...(dp !== 0 ? { depth: dp * each / scale } : {}), ...flagArgs(fl) } };
     return [...on.adopt, ...Array.from({ length: steps }, () => one)];
   };
-  const say = (c: ToolCtx, fl: Flags): void => c.hint(`${fl.outset && !fl.individual ? "往外插" : "插入"} ${faces.length} 张面（${fl.individual ? "各自" : "区域"}${!fl.individual && !fl.boundary ? "，破口不插" : ""}）${fmtLen(thick)}${depth !== 0 ? `，抬高 ${fmtLen(depth)}` : ""}${repeatSay(rep, "圈")}`);
+  const say = (c: ToolCtx, fl: Flags): void => c.hint(`${fl.outset && !fl.individual ? uiText("往外插", "Outset") : uiText("插入", "Inset")} ${faces.length} 张面（${fl.individual ? uiText("各自", "Individual") : "区域"}${!fl.individual && !fl.boundary ? "，破口不插" : ""}）${fmtLen(thick)}${depth !== 0 ? `，抬高 ${fmtLen(depth)}` : ""}${repeatSay(rep, "圈")}`);
   const flagsNow = (c: ToolCtx): Flags => { const fl = flagsOf(c.config.options); for (const k of Object.keys(flip) as (keyof typeof flip)[]) fl[k] = !fl[k]; return fl; };
   const solve = (c: ToolCtx, s: PointerSample): readonly ApiCall[] | null => {
     last = s;
@@ -134,8 +135,8 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     return thick > 0 || depth !== 0 ? callsFor(thick, depth, fl) : null;
   };
   return {
-    label: "插入",
-    keys: [{ keys: "往中心拖", does: "插得宽" }, { keys: "按住 Ctrl", does: "抬高" }, { keys: "按住 Shift", does: "微调" }, { keys: "I", does: "各自" }, { keys: "B", does: "破口也插" }, { keys: "O", does: "往外插" }],
+    label: uiText("插入", "Inset"),
+    keys: [{ keys: "往中心拖", does: "插得宽" }, { keys: uiText("按住 Ctrl", "Hold Ctrl"), does: "抬高" }, { keys: uiText("按住 Shift", "Hold Shift"), does: uiText("微调", "Fine control") }, { keys: "I", does: uiText("各自", "Individual") }, { keys: "B", does: uiText("破口也插", "Boundary") }, { keys: "O", does: uiText("往外插", "Outset") }],
     frame: (c, s) => { rep = null; return solve(c, s); },
     typedRepeats: true,   // 认「量 /N」「量 *N」（提示行照这一项说）
     typed(c, text, s) {
@@ -163,14 +164,14 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
       const d = done, len = (label: string, def: number, min: number): OptionDef => ({ kind: "number", label, def, min, max: 10000, step: 0.001, quantity: { q: "length" }, scope: "session" });
       const bool = (label: string, def: boolean): OptionDef => ({ kind: "bool", label, def, scope: "session" });
       return {
-        title: "插入",
+        title: uiText("插入", "Inset"),
         fields: [
-          { key: "thickness", def: len("宽", d.thick, 0) }, { key: "depth", def: len("抬高", d.depth, -10000) },
+          { key: "thickness", def: len(uiText("宽", "Width"), d.thick, 0) }, { key: "depth", def: len("抬高", d.depth, -10000) },
           // 圈数（UX 表第 44 件）：宽、抬高照打的时候的意思（/ = 一共，* = 每圈；没打份数 = 每圈）
           { key: "steps", def: { kind: "number", label: d.rep?.op === "/" ? "圈数（平分）" : "圈数", def: d.rep?.n ?? 1, min: 1, max: 1000, step: 1, scope: "session" } as OptionDef },
-          { key: "individual", def: bool("各自", d.flags.individual) }, { key: "even", def: bool("等宽", d.flags.even) }, { key: "relative", def: bool("按边长", d.flags.relative) },
-          { key: "boundary", def: bool("破口也插", d.flags.boundary) }, { key: "edgeRail", def: bool("沿边滑", d.flags.edgeRail) },
-          { key: "outset", def: bool("往外插", d.flags.outset) }, { key: "selectOuter", def: bool("选外圈", d.flags.selectOuter) }, { key: "clampOverlap", def: bool("插到最小停住", d.flags.clampOverlap) },
+          { key: "individual", def: bool(uiText("各自", "Individual"), d.flags.individual) }, { key: "even", def: bool(uiText("等宽", "Even"), d.flags.even) }, { key: "relative", def: bool(uiText("按边长", "Relative"), d.flags.relative) },
+          { key: "boundary", def: bool(uiText("破口也插", "Boundary"), d.flags.boundary) }, { key: "edgeRail", def: bool(uiText("沿边滑", "Edge slide"), d.flags.edgeRail) },
+          { key: "outset", def: bool(uiText("往外插", "Outset"), d.flags.outset) }, { key: "selectOuter", def: bool(uiText("选外圈", "Select outer"), d.flags.selectOuter) }, { key: "clampOverlap", def: bool("插到最小停住", d.flags.clampOverlap) },
         ],
         values: { thickness: d.thick, depth: d.depth, steps: d.rep?.n ?? 1, ...d.flags } as Record<string, OptionValue>,
         changed(v) {

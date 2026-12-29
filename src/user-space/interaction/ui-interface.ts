@@ -32,6 +32,7 @@
 //     「改名可以收到...里面吧」「眼睛和锁能不能合租一个图标」→「甲 + 页头三选一 + 划过去批量改 + Alt+点眼睛 solo。tentative，做」）。
 //   ListRow.drawer（清单的一行下面的抽屉：几格字段，图层页的不透明度；改一格 = set(LIST_GROUP, 那一格的 key, 值)；绘制工单第 33 刀之后，2026-12-14；
 //     同一天先做过 ListDisplay.fields = 页头下面的字段，user：「不透明度之类的东西能不能是点开图层之后的抽屉」，换成了这个）。
+import { uiText } from "../../controller/ui-language.ts";
 import type { FieldDef, OptionValue } from "../../controller/tool-options.ts";
 import type { PartPath } from "../../controller/field-parts.ts";
 
@@ -339,7 +340,7 @@ export const EXPORT_MENU = "doc.exportMenu";
 export const RESOURCES_LIST = "resources";
 /** 图层页（绘制工单第 33 刀，2026-12-14）：这一层的定义的每张 image 和它的图层；点一行 = 之后的笔画在那一层。 */
 export const PAINT_LAYERS_LIST = "paint_layers";
-export const LIST_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: HIERARCHY_LIST, title: "层级" }, { id: PAINT_LAYERS_LIST, title: "图层" }, { id: RESOURCES_LIST, title: "资源" }];
+export const LIST_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: HIERARCHY_LIST, title: uiText("层级", "Hierarchy") }, { id: PAINT_LAYERS_LIST, title: uiText("图层", "Layers") }, { id: RESOURCES_LIST, title: uiText("资源", "Assets") }];
 /** 物件设置窗口（UX 表第 58 件，2026-12-07；讨论 ai-docs/talks/20261207-object-settings-window-survey.md）：一样东西的字段。
  *  往外 = display.object（窗没开 = null）；往回：改一格 = set(OBJECT_GROUP, 那一格的 key, 值)，落成一条命令、是一步；标题的下拉里换一页 = set(OBJECT_GROUP, OBJECT_PAGE_KEY, 那一页的 id)；
  *  点一个钮 = act(那一项的 id)；开关这扇窗 = act(OBJECT_WINDOW)。窗口盯着谁、每一格读哪里写哪里都在交互那一侧（object-window.ts），界面只画、原样交回。
@@ -348,7 +349,7 @@ export const OBJECT_GROUP = "object";
 export const OBJECT_PAGE_KEY = "page";
 export const OBJECT_WINDOW = "window.object";
 /** 物件设置窗口的几页（标题的下拉；user 12-07：「只有一个的下拉也是下拉，然后到时候物体也是第一个就下拉」）。加一页 = 这里加一行。 */
-export const OBJECT_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: "object", title: "物体" }, { id: "modifiers", title: "修改器" }, { id: "paint", title: "绘制" }];   // 绘制 = image_mapping、uv_policy（绘制工单第 22 刀）
+export const OBJECT_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: "object", title: uiText("物体", "Object") }, { id: "modifiers", title: uiText("修改器", "Modifiers") }, { id: "paint", title: uiText("绘制", "Paint") }];   // 绘制 = image_mapping、uv_policy（绘制工单第 22 刀）
 /** 模式下拉里一项的 id 前缀：act(MODE_ITEM + 模式) = 换到那个模式（写工作台 AppState 的 mode；不是命令、不进撤销）。 */
 export const MODE_ITEM = "mode:";
 /** 顶栏下面那一行路径里一段的 id 前缀：act(LAYER_PATH_ITEM + 第几段) = 退到那一层（写视图；不是命令、不进撤销；2026-12-14）。 */
@@ -379,7 +380,7 @@ export const VIEW_SETTINGS_WINDOW = "window.viewSettings";
 /** X 光的开关（右上角的钮、Alt+Z 都交这一个）。 */
 export const VIEW_XRAY = "view.xray";
 /** 视图设置那扇窗的几页（标题的下拉）。加一页 = 这里加一行。 */
-export const VIEW_SETTINGS_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: "look", title: "画风" }, { id: "edit-view", title: "编辑视图" }, { id: "units", title: "单位" }];
+export const VIEW_SETTINGS_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: "look", title: uiText("画风", "Style") }, { id: "edit-view", title: uiText("编辑视图", "View") }, { id: "units", title: uiText("单位", "Units") }];
 /** 一节里的一个选择器（现在只有视图设置的画风；2026-12-10 user「画风应该是下拉而不是占用一大堆panel空间」「或者就不是下拉，而是按了出tabs，然后是一个文本框，如果你换了就会变成自定义」）：
  *  面板上只占一格 = 名字 + 钮面上的字（现在的是哪一份；哪一份都不是 = 「自定义」）；点开 = 一棵带分类、能展开收起的树（2026-12-14 起，界面零件库 0.9.2 的分类下拉；以前是带分页的菜单），
  *  点一项 = act(那一项的 id)。current = 现在选着的那一项的 id（null = 哪一项都不是，钮面写 value）。分类就是有 children 的节点（选不中）。 */

@@ -4,6 +4,7 @@
 // 这里是注册表管不着的两块——左柱放的是**工具**（立场表 controller/stance.ts 的行），☰ 放的是 app 动词（保存 / 图库 / 锁上 / 设置…）。
 // 分工：**这张表 = 放哪、第几**（数据）；渲染器（app/main.ts）= 长什么样（字 / 图标 / 动态的勾和数字 / 点了做什么）。
 // 改左柱分组、改 ☰ 某页的顺序 = 改这里一行，不碰 main.ts。守卫 test/placement.test.ts。
+import { uiText } from "./ui-language.ts";
 import type { ModeId } from "./ids.ts";
 import type { Tool } from "./ids.ts";
 import type { Surface } from "./ids.ts";
@@ -66,7 +67,7 @@ export const RAIL_FIXED_FOLD: Readonly<Partial<Record<ModeId, readonly RailFold[
 };
 /** 同一把工具在某个工作台里另起的名字（user 10-27「要不要在自由建模工作台里显示成「拉」 可以」「或者叫挤出也行，更标准」；插入那一格合租倒角，user 10-28「3插入倒角」）。 */
 // 自由建模 2026-11-30 照 user 的清单改名：挤出、刀、创建（原来叫拉出）、插入（倒角另占一格）；橡皮 = 工具本名（原来这里改叫删除）
-export const RAIL_LABELS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, string>>>>> = { freeform: { extrude: "挤出", knife: "刀", create: "创建", inset: "插入" } };
+export const RAIL_LABELS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, string>>>>> = { freeform: { extrude: uiText("挤出", "Extrude"), knife: uiText("刀", "Knife"), create: uiText("创建", "Create"), inset: uiText("插入", "Inset") } };
 
 /**
  * 分组的左栏（新页面 src/app/boot.ts 画）：一组 = 常驻（pinned）+ 用过才长出来（pool）。pool 照老页面的规矩：这次会话里用过的按最近使用长出来，
@@ -101,10 +102,10 @@ export const RAIL_GROUPED: Readonly<Partial<Record<ModeId, readonly RailGroup[]>
 export type MenuTab = "file" | "settings" | "help";
 export interface MenuTabDef { readonly id: MenuTab; readonly label: string; readonly icon: string }
 export const MENU_TABS: readonly MenuTabDef[] = [
-  { id: "file", label: "文件", icon: "floppy-disk" },
+  { id: "file", label: uiText("文件", "File"), icon: "floppy-disk" },
   // 「单位」页 11-13 搬到右上渲染窗做第二页（user「单位还是移动到右边的和渲染窗口合租成分页」）；那四行 = VIEW_UNIT_ROWS
-  { id: "settings", label: "设置", icon: "settings" },
-  { id: "help", label: "帮助", icon: "help" },
+  { id: "settings", label: uiText("设置", "Settings"), icon: "settings" },
+  { id: "help", label: uiText("帮助", "Help"), icon: "help" },
 ];
 /** ☰ 的一行放在哪：页 + 先后 + 分区小标题 / 前面一条线。id = 渲染器认的行（main.ts menuRow）；渲染器给 null = 这一行现在不露。 */
 export interface MenuRow { readonly id: string; readonly tab: MenuTab; readonly section?: string; readonly separatorBefore?: boolean }
@@ -114,7 +115,7 @@ export const VIEW_UNIT_ROWS: readonly { readonly id: string; readonly section?: 
   { id: "unitSystem" },   // 单位制（显示 / 输入的长度单位 + 网格进位 + 吸附有哪几档一起换）
   { id: "unitSnap" },     // 吸附长度
   { id: "unitPlane" },    // 栅格面（关 = 网格和三色轴都不画）
-  { id: "scaleRef", section: "尺度参考" },   // 一行：看哪些 ▾ · 最多几条 ▾ · 适用范围与出处
+  { id: "scaleRef", section: uiText("尺度参考", "Scale reference") },   // 一行：看哪些 ▾ · 最多几条 ▾ · 适用范围与出处
 ];
 export const MENU_ROWS: readonly MenuRow[] = [
   { id: "gallery", tab: "file" },
@@ -128,9 +129,9 @@ export const MENU_ROWS: readonly MenuRow[] = [
   { id: "finger", tab: "settings" },
   { id: "liftGrace", tab: "settings" },     // 抬笔宽限（毫秒，点一下换一档；用重按的工具里报压感的笔抬起先等这么久：笔的设计稿第三节）
   { id: "lefthand", tab: "settings", section: "VR" },   // 支持 VR 的设备才出（视图窗口只管画风以后挪来，user 10-30）
-  { id: "pwLock", tab: "settings", section: "口令" },     // 锁定（忘掉口令）；解锁着才出
-  { id: "pwForget", tab: "settings", section: "口令" },   // 忘记这台设备记着的口令（X 到期）；记着才出
-  { id: "factoryReset", tab: "settings", section: "开发者" },   // 家规 2½：还原出厂住开发者菜单；「强制更新」是另一个钮，留在帮助页
+  { id: "pwLock", tab: "settings", section: uiText("口令", "Password") },     // 锁定（忘掉口令）；解锁着才出
+  { id: "pwForget", tab: "settings", section: uiText("口令", "Password") },   // 忘记这台设备记着的口令（X 到期）；记着才出
+  { id: "factoryReset", tab: "settings", section: uiText("开发者", "Developer") },   // 家规 2½：还原出厂住开发者菜单；「强制更新」是另一个钮，留在帮助页
   { id: "help", tab: "help" },
   { id: "debuglog", tab: "help" },
   { id: "update", tab: "help" },

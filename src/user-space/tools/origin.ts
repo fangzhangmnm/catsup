@@ -6,6 +6,7 @@
 // 拖箭头 / 平面片 / 中心 = 挪原点（吸附开着 = 原点吸到光标下的点、线、面）；拖环 = 绕那根轴转轴。每一帧交一条 part.set_origin（底座照常先退回上一帧）。
 // 跟着的小页（工具的小窗）：X、Y、Z 各自归零、全部归零（part.reset_origin）、轴对齐（part.align_axes）、应用缩放（part.apply_scale）。逐轴归零只在这里有（user 12-11）。
 // 只是「挪原点」，不是坐标架：坐标架（SketchUp 的 Axes，画图用的那一套轴，视图态）以后再想要不要，左栏那一格两把合租（user 12-11「改成原点工具，然后合租座标架，以后慢慢想要不要」）。
+import { uiText } from "../../controller/ui-language.ts";
 import type { CommandComment, Json } from "../../document-model/undo/index.ts";
 import type { ApiCall } from "../../systems/api/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
@@ -66,7 +67,7 @@ function sayRefused(comments: readonly CommandComment[]): string | undefined {
   return `没做（${c.code ?? "被拒"}）`;
 }
 
-const KEYS: ToolKeys = (() => { const h = [{ keys: "拖手柄", does: "挪原点 / 转轴（东西在世界里不动）" }]; return { point: h, edge: h, face: h, part: h, none: h }; })();
+const KEYS: ToolKeys = (() => { const h = [{ keys: uiText("拖手柄", "Drag handle"), does: "挪原点 / 转轴（东西在世界里不动）" }]; return { point: h, edge: h, face: h, part: h, none: h }; })();
 
 /** 小页上的钮：做得到才给（位置那一格不是 0、旋转不是 0、缩放不是 1）。 */
 function pageItems(ctx: ToolCtx, T: Target): ToolPageItem[] {
@@ -154,12 +155,12 @@ function startOrigin(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
     if (d0.k === "move") return { title: "挪原点", fields: [{ key: "x", def: num("X", d0.d.x, "length") }, { key: "y", def: num("Y", d0.d.y, "length") }, { key: "z", def: num("Z", d0.d.z, "length") }],
       values: { x: d0.d.x, y: d0.d.y, z: d0.d.z },
       changed: (v) => { const d = { x: Number(v.x), y: Number(v.y), z: Number(v.z) }; return [d.x, d.y, d.z].every(Number.isFinite) ? callsOf({ k: "move", d }) : null; } };
-    return { title: "转轴", fields: [{ key: "angle", def: num("角度", d0.th, "angle") }], values: { angle: d0.th },
+    return { title: "转轴", fields: [{ key: "angle", def: num(uiText("角度", "Angle"), d0.th, "angle") }], values: { angle: d0.th },
       changed: (v) => { const th = Number(v.angle); return Number.isFinite(th) ? callsOf({ k: "rotate", axis: d0.axis, th }) : null; } };
   };
   return {
     label: op === "move" ? "挪原点" : "转轴",
-    shift: "微调",
+    shift: uiText("微调", "Fine control"),
     frame(c, s) { last = s; return run(c, s, null); },
     typed(c, text) {
       const v = parseQuantity(text, { q: op === "move" ? "length" : "angle" });

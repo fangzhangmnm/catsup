@@ -10,6 +10,7 @@
 //   · 拖着时放下去的目标照同一个规矩找；没有目标 = 这一帧不动数据，只画一条从起手的点到光标的引导线；这时松手 = 什么都不做。
 //   · 笔用默认音系（笔尖碰到就算按下，同「挪」）：碰到点、拖、抬笔在目标上 = 焊。
 // 命令只交一条 mesh.merge（group all、target last，点的先后 = 拖起来的那几个 + 放下去的那一个）；焊的规矩全在命令里，这里不碰几何。
+import { uiText } from "../../controller/ui-language.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { type M34, applyM, layerGeom, pointsOf } from "./layer-points.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
@@ -63,7 +64,7 @@ function start(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   const from = W(grabbed);
   let target: number | null = null;
   return {
-    label: "焊接",
+    label: uiText("焊接", "Weld"),
     frame(c, s) {
       const h = pointAt(c, V, M, layer, s);
       target = h !== null && h !== grabbed ? h : null;

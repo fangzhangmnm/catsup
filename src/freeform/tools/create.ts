@@ -16,6 +16,7 @@
 // 和老的不一样（施工记录里列着）：新建的不留在选区里（工具拿不到命令交回的东西，
 //   下一刀统筹定那个口）；落定之后提示行不说「拉出了 X：落在 Y 上」（底座没有落定之后的口）；点一下还是拖看输入抽象层分的 at.motion（2026-11-30 前是自己量挪了多远）；
 //   落点在按下那一刻定一次（老的每帧按按下那一点重找一遍，转视角会跳）；第一步里打数不起作用（底座照样收字，这一步不看它）。
+import { uiText } from "../../controller/ui-language.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { ApiCall } from "../../systems/api/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
@@ -37,11 +38,11 @@ type PrimitiveKind = "circle_loop" | "square_loop" | "box" | "cylinder" | "cone"
 const PRIMITIVES: Readonly<Record<PrimitiveKind, { label: string; round: boolean; measure: "边长" | "直径" }>> = {
   circle_loop: { label: "圆圈", round: true, measure: "直径" },
   square_loop: { label: "方框", round: false, measure: "边长" },
-  box: { label: "立方体", round: false, measure: "边长" },
-  cylinder: { label: "圆柱", round: true, measure: "直径" },
-  cone: { label: "圆锥", round: true, measure: "直径" },
-  sphere: { label: "球", round: true, measure: "直径" },
-  plane: { label: "平面", round: false, measure: "边长" },
+  box: { label: uiText("立方体", "Cube"), round: false, measure: "边长" },
+  cylinder: { label: uiText("圆柱", "Cylinder"), round: true, measure: "直径" },
+  cone: { label: uiText("圆锥", "Cone"), round: true, measure: "直径" },
+  sphere: { label: uiText("球", "Sphere"), round: true, measure: "直径" },
+  plane: { label: uiText("平面", "Plane"), round: false, measure: "边长" },
 };
 /** 平的（能拖出长宽比的）几种。 */
 const isFlatPrimitive = (kind: PrimitiveKind): boolean => kind === "circle_loop" || kind === "square_loop" || kind === "plane";
@@ -124,7 +125,7 @@ function anchorAt(ctx: ToolCtx, raw: PointerSample): Anchor | null {
           const d = sub3(ptW(wp, a === i ? b : a), p0), L = len3(d);
           if (L > best) { best = L; e = scale3(d, 1 / L); }
         }
-        return { p: p0, n: len3(acc) > 1e-9 ? normalize3(acc) : null, on: "点", ref: hit, ...(e ? { e } : {}) };
+        return { p: p0, n: len3(acc) > 1e-9 ? normalize3(acc) : null, on: uiText("点", "Vertex"), ref: hit, ...(e ? { e } : {}) };
       }
     }
     if (hit.domain === "edge") {   // 边：落在光标下边上的那一点（不是边的中点）
@@ -135,7 +136,7 @@ function anchorAt(ctx: ToolCtx, raw: PointerSample): Anchor | null {
         const t = den > 1e-12 ? Math.max(0, Math.min(1, (B * Ee - C * D) / den)) : 0.5;
         let acc = { x: 0, y: 0, z: 0 };
         for (const f of adjacentFaces(s)) { const r = planeOf(f); if (r) acc = add3(acc, toward(r.n)); }
-        return { p: add3(a, scale3(u, t)), n: len3(acc) > 1e-9 ? normalize3(acc) : null, on: "边", ref: hit, ...(len3(u) > 1e-12 ? { e: normalize3(u) } : {}) };
+        return { p: add3(a, scale3(u, t)), n: len3(acc) > 1e-9 ? normalize3(acc) : null, on: uiText("边", "Edge"), ref: hit, ...(len3(u) > 1e-12 ? { e: normalize3(u) } : {}) };
       }
     }
     if (hit.domain === "face") {   // 面：光标打到的那一点——按面真正的三角形（和显示同一份切法），法向 = 打到的那个三角形的
@@ -154,13 +155,13 @@ function anchorAt(ctx: ToolCtx, raw: PointerSample): Anchor | null {
         // 起始朝向：这张面外环最长的那条边
         let e: Pt3 | undefined;
         { let bl = 1e-12; const a = sh.faces.loopStart[fi], b = outerLoopEnd(sh.faces, fi); for (let k = a; k < b; k++) { const u = sub3(ptW(wp, sh.faces.loop[k + 1 < b ? k + 1 : a]), ptW(wp, sh.faces.loop[k])), L = len3(u); if (L > bl) { bl = L; e = scale3(u, 1 / L); } } }
-        if (best) return { p: add3(ray.origin, scale3(ray.dir, best.t)), n: toward(sh.planarBrep ? r.n : best.n), on: "面", ref: hit, ...(e ? { e } : {}) };
-        const p = rayPlane(ray.origin, ray.dir, r.n, r.d); if (p) return { p, n: normalize3(toward(r.n)), on: "面", ref: hit, ...(e ? { e } : {}) };
+        if (best) return { p: add3(ray.origin, scale3(ray.dir, best.t)), n: toward(sh.planarBrep ? r.n : best.n), on: uiText("面", "Face"), ref: hit, ...(e ? { e } : {}) };
+        const p = rayPlane(ray.origin, ray.dir, r.n, r.d); if (p) return { p, n: normalize3(toward(r.n)), on: uiText("面", "Face"), ref: hit, ...(e ? { e } : {}) };
       }
     }
   }
   const F = world.frame, os = at.pf.project?.(F.origin, at.vp);
-  if (os && onScreen(at.vp, os) && hypot(os.x - at.x, os.y - at.y) <= SNAP_PX) return { p: F.origin, n: null, on: "原点" };
+  if (os && onScreen(at.vp, os) && hypot(os.x - at.x, os.y - at.y) <= SNAP_PX) return { p: F.origin, n: null, on: uiText("原点", "Origin") };
   const zN = normalize3(F.z), g = rayPlane(ray.origin, ray.dir, zN, dot3(zN, F.origin));
   if (g && dot3(sub3(g, ray.origin), ray.dir) > 0) return { p: g, n: null, on: "地面" };
   return null;
@@ -221,7 +222,7 @@ function ghostOf(kind: PrimitiveKind, f: Frame, dims: readonly [number, number, 
 const ANCHOR_MARK: Readonly<Record<string, string>> = { "点": "endpoint", "边": "on-edge", "面": "on-face", "原点": "origin" };
 
 /** 提示表（UX 表第 6 件）：按在点 / 面 / 原点 / 地面上拖 = 拉出大小，点一下 = 用工具条上的尺寸。 */
-const CREATE_KEYS: ToolKeys = { any: [{ keys: "拖", does: "拉出大小" }, { keys: "点", does: "用工具条上的尺寸" }] };
+const CREATE_KEYS: ToolKeys = { any: [{ keys: uiText("拖", "Drag"), does: "拉出大小" }, { keys: uiText("点", "Click"), does: "用工具条上的尺寸" }] };
 export const CREATE_TOOL: ToolClass = {
   id: "create",
   phonology: { penLight: "hover" },   // 笔轻按是悬停、重按才算点选（输入模块施工单第 14 刀；之前在立场表 PEN_PRESS）。拉出照笔的设计稿第三节「轻按找位置，重按定位置」
@@ -335,8 +336,8 @@ export const CREATE_TOOL: ToolClass = {
       };
 
       const gesture: ToolGesture = {
-        label: "拉出",
-        keys: (phase) => [...(phase === "wait" ? [{ keys: "点", does: "落定" }] : []), { keys: "按住 Shift", does: "比例锁反过来（转的时候 15° 一档）" }, { keys: "右键", does: "不转、直接落定" }, ...(P.round ? [{ keys: "滚轮", does: "段数" }] : [])],
+        label: uiText("拉出", "Pull"),
+        keys: (phase) => [...(phase === "wait" ? [{ keys: uiText("点", "Click"), does: uiText("落定", "Confirm") }] : []), { keys: uiText("按住 Shift", "Hold Shift"), does: "比例锁反过来（转的时候 15° 一档）" }, { keys: uiText("右键", "Right click"), does: "不转、直接落定" }, ...(P.round ? [{ keys: "滚轮", does: uiText("段数", "Segments") }] : [])],
         wheel(_c, n, mods) {
           if (!P.round || mods.ctrl || mods.alt) return false;
           seg = Math.min(SEGMENTS_MAX, Math.max(SEGMENTS_MIN, seg + n));
@@ -364,7 +365,7 @@ export const CREATE_TOOL: ToolClass = {
           return orientCalls(c, v);
         },
         /** 拉出大小之后等着转朝向的那一步：旁边挂「不转了」（= 右键：照没转的朝向落定）和「取消」。user 2026-12-03「特别是创建，我一直想逃那个旋转，键鼠快捷模式也统一要」。 */
-        page() { return phase === "orient" ? { pin: { center: A.p, radius: 0 }, side: "right-below", items: [{ id: "finish", label: "不转了", icon: "check", hint: "右键", action: GESTURE_SECONDARY }, { id: "cancel", label: "取消", icon: "x", hint: "Esc", action: GESTURE_CANCEL }] } : null; },
+        page() { return phase === "orient" ? { pin: { center: A.p, radius: 0 }, side: "right-below", items: [{ id: "finish", label: "不转了", icon: "check", hint: uiText("右键", "Right click"), action: GESTURE_SECONDARY }, { id: "cancel", label: uiText("取消", "Cancel"), icon: "x", hint: "Esc", action: GESTURE_CANCEL }] } : null; },
         more: (_c, s) => phase !== "orient" && dragging && !!dragDims(s),   // = lift 会交什么，只问不改
         lift(_c, s) {
           if (phase === "orient") return false;   // 第二步：点一下 / 拖着转完松手 = 落定（底座照最后一帧落）
@@ -394,11 +395,11 @@ export const CREATE_TOOL: ToolClass = {
           const flat = isFlatPrimitive(kind), done = last;
           const len = (label: string, def: number): OptionDef => ({ kind: "number", label, def, min: 0.001, max: 10000, step: 0.1, quantity: { q: "length" }, scope: "session" });
           const fields: { key: string; def: OptionDef }[] = [
-            { key: "align", def: { kind: "enum", label: "对齐", def: align0, scope: "session", values: [{ id: "normal", label: "法向", hint: "贴着点到的面 / 点（默认）" }, { id: "world", label: "世界", hint: "世界的 X Y Z" }, { id: "object", label: "物件", hint: "所在物件自己的轴" }] } },
-            { key: "size", def: { ...len(flat ? (P.measure === "直径" ? "宽（直径）" : "宽") : P.measure, done.sizeW), pinned: "bar" } as OptionDef },   // pinned: "bar" = 马后炮折叠时也露（UX 表第 43 件）
-            ...(flat ? [{ key: "depth", def: { ...len(P.measure === "直径" ? "深（直径）" : "深", done.sizeW * done.asp), pinned: "bar" } as OptionDef }] : []),
-            ...(P.round ? [{ key: "segments", def: { kind: "number", label: "段数", def: seg, min: SEGMENTS_MIN, max: SEGMENTS_MAX, step: 1, scope: "session" } as OptionDef }] : []),
-            { key: "spin", def: { kind: "number", label: "朝向", def: done.sp, min: -2 * Math.PI, max: 2 * Math.PI, step: Math.PI / 12, quantity: { q: "angle" }, scope: "session" } },
+            { key: "align", def: { kind: "enum", label: uiText("对齐", "Align"), def: align0, scope: "session", values: [{ id: "normal", label: uiText("法向", "Normal"), hint: "贴着点到的面 / 点（默认）" }, { id: "world", label: uiText("世界", "World"), hint: "世界的 X Y Z" }, { id: "object", label: "物件", hint: "所在物件自己的轴" }] } },
+            { key: "size", def: { ...len(flat ? (P.measure === "直径" ? "宽（直径）" : uiText("宽", "Width")) : P.measure, done.sizeW), pinned: "bar" } as OptionDef },   // pinned: "bar" = 马后炮折叠时也露（UX 表第 43 件）
+            ...(flat ? [{ key: "depth", def: { ...len(P.measure === "直径" ? "深（直径）" : uiText("深", "Depth"), done.sizeW * done.asp), pinned: "bar" } as OptionDef }] : []),
+            ...(P.round ? [{ key: "segments", def: { kind: "number", label: uiText("段数", "Segments"), def: seg, min: SEGMENTS_MIN, max: SEGMENTS_MAX, step: 1, scope: "session" } as OptionDef }] : []),
+            { key: "spin", def: { kind: "number", label: uiText("朝向", "Orientation"), def: done.sp, min: -2 * Math.PI, max: 2 * Math.PI, step: Math.PI / 12, quantity: { q: "angle" }, scope: "session" } },
           ];
           const values: Record<string, OptionValue> = { align: align0, size: done.sizeW, spin: done.sp };
           if (flat) values.depth = done.sizeW * done.asp;

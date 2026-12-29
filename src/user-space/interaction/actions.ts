@@ -5,6 +5,7 @@
 // 这里不碰 DOM：要弹小菜单 = 交给 kernel.ts 放进 display.popup；藏起所有窗 = display.chrome；提示行 = deps.say（只有交互内核一个说话的）。
 // 键表这几个动作写配置的规矩照搬来之前的样子，没有改手感：软选择（O、[ ]）、拾取范围（1 2 3）、格点开关写的是常驻的值，手势里按也是；
 //   只有 G G（这一下沿边滑）走底座的 setOption（手势中 = 空心）。接口上的 set 一律走底座的规矩（手势中改 = 空心）。两边要不要对齐由 user 定。
+import { uiText } from "../../controller/ui-language.ts";
 import type { ApiCall } from "../../systems/api/index.ts";
 import type { AssetDoc, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { IMAGE_MAPPING, readImageMapping } from "../../systems/paint/index.ts";   // 工具选项的上下文：这一层有没有画（绘制工单第 19 刀）
@@ -85,7 +86,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 
 /** 新程序还没做的：说一句。使用手册的快捷键表照它不列这几条（src/app/help-sheet.ts）。 */
 export const NOT_YET: ReadonlySet<string> = new Set(["search.space", "edit.cut", "edit.copy"]);   // edit.paste 2026-12-28 拿掉：交互内核先接走（贴图片）   // view.xray 2026-12-10 接上了（画风工单第 3 刀：交互内核的视图设置先接走）
-const WHOLE_LABEL = { all: "全选", none: "全不选", invert: "反选" } as const;
+const WHOLE_LABEL = { all: uiText("全选", "Select all"), none: uiText("全不选", "Deselect all"), invert: uiText("反选", "Invert") } as const;
 /** 右上角视图方块的六个轴球：点哪个球切到哪个视图；已经在那个视图 = 翻到对面。 */
 const AXIS_VIEW = { "+x": ["right", "left"], "-x": ["left", "right"], "+y": ["back", "front"], "-y": ["front", "back"], "+z": ["top", "bottom"], "-z": ["bottom", "top"] } as const;
 
@@ -149,13 +150,13 @@ export function openActions(d: ActionDeps): Actions {
   // 文档的 undo() / redo() 只交成没成，不交那一步叫什么，所以这里说不出名字。
   function undoRedo(redo: boolean): void {
     if (base.state.gesture) return;
-    d.say(redo ? (doc.redo() ? "重做了一步" : "没有可重做的") : doc.undo() ? "撤销了一步" : "没有可撤销的");
+    d.say(redo ? (doc.redo() ? uiText("重做了一步", "Redone") : uiText("没有可重做的", "Nothing to redo")) : doc.undo() ? uiText("撤销了一步", "Undone") : uiText("没有可撤销的", "Nothing to undo"));
   }
 
   // ---------- 扩选 / 缩选（一步命令，照 Blender）、全选 / 全不选 / 反选（范围 = 这一层） ----------
   function selectStep(more: boolean): void {
     if (base.state.gesture) return;
-    const layer = layerNow(), label = more ? "扩选" : "缩选";
+    const layer = layerNow(), label = more ? uiText("扩选", "Grow selection") : uiText("缩选", "Shrink selection");
     // 命令认不出这一层的几何 = 抛（不按表名猜：模块的边）
     step([{ name: more ? "mesh.select_more" : "mesh.select_less", args: { asset: layer } }], label, { done: more ? "扩选了一圈" : "缩选了一圈", unchanged: more ? "扩选：没有能再扩的" : "缩选：没有能再缩的", refused: "扩选 / 缩选：这一层不是自由建模的网格" });
   }
@@ -183,18 +184,18 @@ export function openActions(d: ActionDeps): Actions {
   function remove(kind: "delete" | "dissolve"): void {
     const s = selNow(), layer = layerNow();
     const parts = kind === "delete" ? directParts(s) : [];
-    if (!hasRows(s) && !parts.length) { d.say(kind === "delete" ? "删除：没有选中的" : "溶解：没有选中的点、边、面"); return; }
-    if (lockedAt(s.layerPath)) { d.say("这一层锁着，不能改"); return; }
+    if (!hasRows(s) && !parts.length) { d.say(kind === "delete" ? uiText("删除：没有选中的", "Nothing selected to delete") : "溶解：没有选中的点、边、面"); return; }
+    if (lockedAt(s.layerPath)) { d.say(uiText("这一层锁着，不能改", "This level is locked")); return; }
     // 删除 = 对 Selection 的指令：一条 selection.delete，图元和部件各归谁由 selection-broadcasting 分（部件引擎工单第 5 刀）。溶解只有 mesh 有，直接叫 mesh 的命令。
     const calls: ApiCall[] = kind === "delete" ? [{ name: "selection.delete", args: { scene, active_path: [...s.layerPath] } }] : [{ name: "mesh.dissolve", args: { asset: layer, ...rowsOf(s) } }];
-    step(calls, kind === "delete" ? "删除" : "溶解", { done: kind === "delete" ? "删除了选中的" : "溶解了选中的" });
+    step(calls, kind === "delete" ? uiText("删除", "Delete") : uiText("溶解", "Dissolve"), { done: kind === "delete" ? uiText("删除了选中的", "Selection deleted") : "溶解了选中的" });
   }
   function deleteMenu(): void {
     const s = selNow();
-    if (!hasRows(s) && !directParts(s).length) { d.say("删除：没有选中的"); return; }
+    if (!hasRows(s) && !directParts(s).length) { d.say(uiText("删除：没有选中的", "Nothing selected to delete")); return; }
     d.menu([
-      { id: "delete", label: "删除", ...(keyTextOf("delete") ? { hint: keyTextOf("delete")! } : {}), run: () => remove("delete") },
-      { id: "dissolve", label: "溶解", hint: "只对点、边、面", ...(hasRows(s) ? {} : { disabled: "没有选中的点、边、面" }), run: () => remove("dissolve") },
+      { id: "delete", label: uiText("删除", "Delete"), ...(keyTextOf("delete") ? { hint: keyTextOf("delete")! } : {}), run: () => remove("delete") },
+      { id: "dissolve", label: uiText("溶解", "Dissolve"), hint: "只对点、边、面", ...(hasRows(s) ? {} : { disabled: uiText("没有选中的点、边、面", "Select vertices, edges or faces first") }), run: () => remove("dissolve") },
     ]);
   }
 
@@ -202,14 +203,14 @@ export function openActions(d: ActionDeps): Actions {
   function makeFace(): void {
     const s = selNow(), layer = layerNow();
     if (!hasRows(s)) { d.say("造面：先选几个点、边"); return; }
-    if (lockedAt(s.layerPath)) { d.say("这一层锁着，不能改"); return; }
+    if (lockedAt(s.layerPath)) { d.say(uiText("这一层锁着，不能改", "This level is locked")); return; }
     // 做不成时造面的算法自己带了人话原因（make-face.ts 的 why）：照实说那一句，不只报代号（UX 表第 40 件查 F「时灵时不灵」：
     //   常见的选法都做得成，做不成的那几种以前提示行只显示「造面（facesGiven）」这样的代号，看上去像按了没反应）。
     const calls: readonly ApiCall[] = [{ name: "mesh.make_edge_face", args: { asset: layer, ...rowsOf(s) } }];
-    try { doc.runGesture(calls, { label: "造面" }); }
+    try { doc.runGesture(calls, { label: uiText("造面", "Make face") }); }
     catch (err) { d.say("造面：做不成"); console.warn("造面 refused:", err); return; }
     const said = doc.lastComments(), why = said.map((c) => (c as { why?: unknown }).why).filter((w): w is string => typeof w === "string");
-    d.say(why.length ? `造面：没做，${why.join("；")}` : sayAfterCommands("造面", said, { done: "造了面" }));
+    d.say(why.length ? `造面：没做，${why.join("；")}` : sayAfterCommands(uiText("造面", "Make face"), said, { done: "造了面" }));
   }
 
   // ---------- 选连着的一块（L / Shift+L） ----------
@@ -242,7 +243,7 @@ export function openActions(d: ActionDeps): Actions {
     const at = d.cursorAt();
     if (!at || !d.registered.has("create")) { d.say("添加：现在用不了"); return; }
     const G = optionGroup("create", "kind")!, now = wb.config.get(G, "kind");
-    d.menu(TOOL_OPTIONS.create.kind.values.map((v, i): MenuRow => ({ id: v.id, label: v.label, ...(i === 0 ? { sectionBefore: "添加" } : {}), ...(v.id === now ? { hint: "上次用的" } : {}),
+    d.menu(TOOL_OPTIONS.create.kind.values.map((v, i): MenuRow => ({ id: v.id, label: v.label, ...(i === 0 ? { sectionBefore: uiText("添加", "Add") } : {}), ...(v.id === now ? { hint: "上次用的" } : {}),
       run: () => { wb.config.set(G, "kind", v.id); base.enterShortcutTool("create", at, undefined, "keyboard"); } })));
   }
 
@@ -264,12 +265,12 @@ export function openActions(d: ActionDeps): Actions {
 
   // ---------- 归引擎的键：M 合并（弹小菜单）、J 连线（直接做）；项由引擎交（底座 keyItems → 自由建模 freeformKeyItems），和右键菜单里的是同一份 ----------
   function engineKey(action: string): void {
-    const at = d.cursorAt(), s = selNow(), name = action === "merge.menu" ? "合并" : "连线";
+    const at = d.cursorAt(), s = selNow(), name = action === "merge.menu" ? uiText("合并", "Merge") : uiText("连线", "Connect");
     if (!at) { d.say(`${name}：先把光标放到画布上`); return; }
     const items = base.keyItems(at, action);
     if (!items) { d.say(`${name}：这一层不是自由建模的网格`); return; }
     if (!hasRows(s)) { d.say(`${name}：先选几个点`); return; }
-    if (lockedAt(s.layerPath)) { d.say("这一层锁着，不能改"); return; }
+    if (lockedAt(s.layerPath)) { d.say(uiText("这一层锁着，不能改", "This level is locked")); return; }
     const go = (it: (typeof items)[number]) => (): void => item(it);
     if (action === "merge.menu") { d.menu(items.map((it, i): MenuRow => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(i === 0 ? { sectionBefore: name } : {}), run: go(it) }))); return; }
     const it = items[0];
@@ -312,7 +313,7 @@ export function openActions(d: ActionDeps): Actions {
     // 藏起选中的 = 对 Selection 的指令（selection.hide）；藏起没选中的、全部显示对的不是选着的东西，留在这里直接叫部件清单的命令。
     const calls: ApiCall[] = which === "selected" ? [{ name: "selection.hide", args: { scene, active_path: [...s.layerPath] } }]
       : [...partFlagCalls(doc.reader, scene, s.layerPath, layer, guids, HIDDEN, which !== "showAll")];
-    const label = which === "showAll" ? "全部显示" : which === "selected" ? "藏起选中的" : "藏起没选中的";
+    const label = which === "showAll" ? uiText("全部显示", "Show all") : which === "selected" ? "藏起选中的" : "藏起没选中的";
     step(calls, label, { done: `${label}：${guids.length} 个物体` });
   }
 
@@ -337,7 +338,7 @@ export function openActions(d: ActionDeps): Actions {
     }
     if (!pts.length) { d.say(toSelection ? "缩放到选区：没有选中的" : to === "layer" && layerPath().length ? "缩放到全部：这一层里没有东西" : "缩放到全部：场景里没有东西"); return; }
     d.camAct((c) => c.fitPoints(pts, d.vp));
-    d.say(toSelection ? "缩放到选区" : to === "scene" ? "缩放到整个场景" : "缩放到全部");
+    d.say(toSelection ? uiText("缩放到选区", "Frame selection") : to === "scene" ? uiText("缩放到整个场景", "Frame scene") : uiText("缩放到全部", "Frame all"));
   }
   /** 有选中的东西没有（这一层的点、边、面，或者选着的部件）。 */
   const anySelected = (): boolean => { if (!sceneReadable()) return false; const v = selNow(); return hasRows(v) || v.parts.length > 0; };   // 只算这一层的（2026-12-07：别的层留着的选区不看）
@@ -366,7 +367,7 @@ export function openActions(d: ActionDeps): Actions {
       if (a === "move.slideToggle") {   // 手势里按 G（Blender G G）= 这一下沿边滑：空心，只管这一下，手势完了复原（底座 setOption 判；UX 表第 3 件）
         const G = optionGroup("move", "slide")!, on = (base.state.once?.options.slide ?? wb.config.get(G, "slide")) === true;
         if (!base.setOption(G, "slide", !on)) wb.config.set(G, "slide", !on);
-        d.say(on ? "这一下不沿边滑" : "这一下沿边滑");
+        d.say(on ? "这一下不沿边滑" : uiText("这一下沿边滑", "Slide along edge"));
         return true;
       }
       // 右上角的视图方块（UX 表第 34 件：从界面零件搬来，手势里照旧能点）：点轴球 = 切视图，已经在那个视图 = 翻到对面；空处双击 = 透视 / 平行
@@ -389,12 +390,12 @@ export function openActions(d: ActionDeps): Actions {
         case "layer.enterActive": {   // 右键点在孩子上「进到这个部件里」（UX 表第 42 件）：进 Active Selection 那个部件（弹菜单之前已经设成点中的那一个）；另一个入口 = 双击部件（user 12-07 改回），写视图，不是命令、不占撤销步
           const lp = layerPath(), a = sceneNow().active;
           if (!a || a.length !== lp.length + 1 || !same(a.slice(0, lp.length), lp)) { d.say("进到部件里：这一层没有 Active 的部件"); return true; }
-          wb.view.set(ACTIVE_PATH, [...a], scene); d.say("进到这个部件里"); return true;
+          wb.view.set(ACTIVE_PATH, [...a], scene); d.say(uiText("进到这个部件里", "Enter component")); return true;
         }
         case "layer.up": {   // 右键空处「退一层」（UX 表第 42 件）= 写视图，不是命令、不占撤销步（同 Esc）
           const lp = layerPath();
-          if (!lp.length) { d.say("已经在最外面一层"); return true; }
-          wb.view.set(ACTIVE_PATH, lp.slice(0, -1), scene); d.say("退了一层"); return true;
+          if (!lp.length) { d.say(uiText("已经在最外面一层", "Already at root")); return true; }
+          wb.view.set(ACTIVE_PATH, lp.slice(0, -1), scene); d.say(uiText("退了一层", "Moved up")); return true;
         }
         case "mesh.makeFace": makeFace(); return true;
         case "select.linked": linked(false); return true;
@@ -421,7 +422,7 @@ export function openActions(d: ActionDeps): Actions {
           const lp = layerPath();
           if (lp.length === 0) return false;
           wb.view.set(ACTIVE_PATH, lp.slice(0, -1), scene);   // 退一层 = 写视图，不是命令、不占撤销步（上岸表第 125 件）
-          d.say("退了一层"); return true;
+          d.say(uiText("退了一层", "Moved up")); return true;
         }
       }
       if (NOT_YET.has(a)) { d.say(`「${label}」新程序里还没做`); return true; }

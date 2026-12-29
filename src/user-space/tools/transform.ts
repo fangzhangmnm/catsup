@@ -19,6 +19,7 @@
 //     这一层自己被不均匀地缩过、世界里的转和缩到了这一层里说不成挪转缩时：只选着图元 = 照矩阵做（那一家的命令）；选着部件 = 拦下说原因。
 //   · 软选择、沿边滑只对图元起作用，交的是那一家自己的命令，和 selection.* 放在同一步；沿边滑在选着部件时不起作用（照常移动）。
 //   · 「挪」按在没选着的东西上不过 Selection（它动的不是 Selection）：直接叫那一样东西的那一家的变换命令（图元 = 那一家交的，部件 = part.transform）。
+import { englishUI, uiText } from "../../controller/ui-language.ts";
 import type { CommandComment, Json } from "../../document-model/undo/index.ts";
 import type { ApiCall } from "../../systems/api/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
@@ -108,7 +109,7 @@ interface Held {
 const targetOf = (t: { readonly point?: readonly number[]; readonly edge?: readonly number[]; readonly face?: readonly number[]; readonly parts?: readonly string[] }): Target => ({ point: t.point ?? [], edge: t.edge ?? [], face: t.face ?? [], parts: t.parts ?? [] });
 const anyOf = (t: Target): boolean => t.point.length + t.edge.length + t.face.length + t.parts.length > 0;
 /** 「3 张面 + 1 个部件」。 */
-const sayOf = (t: Target): string => [t.face.length ? `${t.face.length} 张面` : t.edge.length ? `${t.edge.length} 条边` : t.point.length ? `${t.point.length} 个点` : "", t.parts.length ? `${t.parts.length} 个部件` : ""].filter(Boolean).join(" + ");
+const sayOf = (t: Target): string => [t.face.length ? (englishUI ? `${t.face.length} ${t.face.length === 1 ? "face" : "faces"}` : `${t.face.length} 张面`) : t.edge.length ? (englishUI ? `${t.edge.length} ${t.edge.length === 1 ? "edge" : "edges"}` : `${t.edge.length} 条边`) : t.point.length ? (englishUI ? `${t.point.length} ${t.point.length === 1 ? "vertex" : "vertices"}` : `${t.point.length} 个点`) : "", t.parts.length ? (englishUI ? `${t.parts.length} ${t.parts.length === 1 ? "component" : "components"}` : `${t.parts.length} 个部件`) : ""].filter(Boolean).join(" + ");
 
 /** 一条说做不了的话（命令登记给的记号 outcome: "canceled"）。 */
 const canceled = (c: CommandComment): boolean => (c as { readonly outcome?: unknown }).outcome === "canceled";
@@ -194,7 +195,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
     const outside = (own || child !== null) && !inSel;   // 按在选区外的东西上 = 动它
     /** 动的是哪些：按在选区外的东西上 = 它，不然 = Selection。 */
     const tgt: Target = !outside ? sel : own ? targetOf({ [hit!.domain]: [hit!.row] }) : targetOf({ parts: [child!] });
-    if (!anyOf(tgt)) { ctx.hint(duplicate ? "复制：先选要复制的点、边、面或者部件" : "先选要动的点、边、面或者部件"); return null; }   // 不认：指针起手的底座接着交给默认选择行为
+    if (!anyOf(tgt)) { ctx.hint(duplicate ? uiText("复制：先选要复制的点、边、面或者部件", "Select geometry or a component to copy") : uiText("先选要动的点、边、面或者部件", "Select geometry or a component first")); return null; }   // 不认：指针起手的底座接着交给默认选择行为
     const H = heldOf(ctx, tgt);
     if (!H) return null;
     const { M, Minv } = H, what = sayOf(tgt);
@@ -209,7 +210,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
       return { name: "selection.duplicate", args: { scene, active_path: [...lp], ...(tgt.parts.length ? { new_parts: minted[i] } : {}) } };
     };
     if (duplicate && !keyboard && ctx.grip?.id === "mc" && at.motion === "tap") {   // 点一下复制把手中心的圆圈加号 = 原地复制一份（user 2026-12-03：圆圈加号点一下 = 照默认的量做一次）
-      return { label: "复制", frame(c) { c.hint(`原地复制 ${what}`); return [dupCall(0)]; }, said: (_c, cm) => sayRefused(cm), settled: () => `原地复制了 ${what}（叠在原来的位置上，新的一份在选区里）：拖把手挪开` };
+      return { label: uiText("复制", "Copy"), frame(c) { c.hint(`原地复制 ${what}`); return [dupCall(0)]; }, said: (_c, cm) => sayRefused(cm), settled: () => `原地复制了 ${what}（叠在原来的位置上，新的一份在选区里）：拖把手挪开` };
     }
     // 绕哪一点转、缩 = 变换中心，和把手摆的是同一点（gizmoOf 一个口；朝向、变换中心读这把工具自己那一行）。动的不是选区 = 照动的那一个算。
     const o = ctx.config.options, frame = gizmoOf(ctx, String(o.orient ?? "object"), String(o.pivot ?? "center"), tgt);
@@ -252,7 +253,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
     let last = at;
     const fine = fineCursor(at);
     const turn = { prev: null as number | null, acc: 0 };
-    const verb = duplicate ? "复制" : kind === "move" ? "移动" : kind === "rotate" ? "旋转" : "缩放";
+    const verb = duplicate ? uiText("复制", "Copy") : kind === "move" ? uiText("移动", "Move") : kind === "rotate" ? uiText("旋转", "Rotate") : uiText("缩放", "Scale");
     /** 最后一帧量出来的那一下。 */
     type Xf = { k: "move"; d: Pt3 } | { k: "rotate"; axis: Pt3; th: number; c: Pt3 } | { k: "scale"; ax: Pt3 | null; pn: Pt3 | null; f: number; c: Pt3 };
     type Done = Xf | { k: "slide"; t: number };
@@ -313,7 +314,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
       const R = Number(c.config.options.proportionalSize), fl = String(c.config.options.proportionalFalloff);
       const A = Number(c.config.options.proportionalOpacity ?? 1);   // 不透明度：衰减的系数再乘它（2026-12-12）
       const r = soft.frame(R, fl, x ? (w) => matrixOf(x, w * A) : () => IDENT); softCall = r.call;
-      const lab = ({ smooth: "平滑", sphere: "球", root: "根", inverse_square: "反平方", sharp: "尖", linear: "线性", constant: "常数", random: "随机" } as Record<string, string>)[fl] ?? fl;
+      const lab = ({ smooth: uiText("平滑", "Smooth"), sphere: uiText("球", "Sphere"), root: uiText("根", "Root"), inverse_square: uiText("反平方", "Inverse square"), sharp: uiText("尖", "Sharp"), linear: uiText("线性", "Linear"), constant: uiText("常数", "Constant"), random: uiText("随机", "Random") } as Record<string, string>)[fl] ?? fl;
       softNote = ` · 软选择 ${R} m（${lab}${A < 1 ? `，不透明度 ${A}` : ""}，带动 ${r.count} 个点）`;
     };
     let blockedSay: string | null = null;
@@ -463,22 +464,22 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
         const n = axisNameOfDir(dir);
         return { origin: F.origin, dir: n ? scale3(F.axes[n.k], n.s) : dir };
       };
-      if (d0.k === "rotate") return { title: verb, fields: [{ key: "angle", def: num("角度", d0.th, -100 * Math.PI, 100 * Math.PI, Math.PI / 180, "angle") }, ...frameFields], values: { angle: d0.th, ...frameValues },
+      if (d0.k === "rotate") return { title: verb, fields: [{ key: "angle", def: num(uiText("角度", "Angle"), d0.th, -100 * Math.PI, 100 * Math.PI, Math.PI / 180, "angle") }, ...frameFields], values: { angle: d0.th, ...frameValues },
         changed: (v) => { const th = Number(v.angle), F = reframe(v, d0.axis); return fin(th) && F ? callsFor({ k: "rotate", axis: F.dir!, th, c: F.origin }, c) : null; },
         repeat: (v, now) => { const th = Number(v.angle), F = reframe(v, d0.axis), keep = String(v.pivot ?? pivot0) === "custom"; return fin(th) && F ? repeatWith(c, now, (ctr) => ({ k: "rotate", axis: F.dir!, th, c: keep ? F.origin : ctr })) : null; } };
-      if (d0.k === "scale") return { title: verb, fields: [{ key: "factor", def: num("倍数", d0.f, 0.0001, 10000, 0.01, "factor") }, ...frameFields], values: { factor: d0.f, ...frameValues },
+      if (d0.k === "scale") return { title: verb, fields: [{ key: "factor", def: num(uiText("倍数", "Factor"), d0.f, 0.0001, 10000, 0.01, "factor") }, ...frameFields], values: { factor: d0.f, ...frameValues },
         changed: (v) => { const f = Number(v.factor), F = reframe(v, d0.ax), Fp = reframe(v, d0.pn); return f > 0 && F && Fp ? callsFor({ k: "scale", ax: F.dir, pn: Fp.dir, f, c: F.origin }, c) : null; },
         repeat: (v, now) => { const f = Number(v.factor), F = reframe(v, d0.ax), Fp = reframe(v, d0.pn), keep = String(v.pivot ?? pivot0) === "custom"; return f > 0 && F && Fp ? repeatWith(c, now, (ctr) => ({ k: "scale", ax: F.dir, pn: Fp.dir, f, c: keep ? F.origin : ctr })) : null; } };
-      return { title: "沿边滑", fields: [{ key: "t", def: num("比例", d0.t, 0, 1, 0.01) }], values: { t: d0.t },
+      return { title: uiText("沿边滑", "Edge slide"), fields: [{ key: "t", def: num(uiText("比例", "Ratio"), d0.t, 0, 1, 0.01) }], values: { t: d0.t },
         changed: (v) => { const t = Number(v.t), calls = fin(t) ? rails?.at(Math.max(0, Math.min(1, t))) : null; return calls ? [...adopt, ...calls] : null; } };
     };
     const g: ToolGesture = {
-      label: rails && ctx.config.options.slide === true ? "沿边滑" : verb,
-      shift: "微调",   // 移动、缩放量的是虚光标（fine-cursor.ts），旋转的角乘 1/30：屏幕上的 Shift 钮写这一句
-      ...(duplicate ? { keys: [{ keys: "右键", does: "叠在原处留下（接着按 G 挪开）" }] } : kind === "rotate" ? { keys: [{ keys: "按住 Shift", does: "微调" }] } : kind === "move" && rails ? { keys: [{ keys: "G", does: "这一下沿边滑" }] } : {}),
+      label: rails && ctx.config.options.slide === true ? uiText("沿边滑", "Edge slide") : verb,
+      shift: uiText("微调", "Fine control"),   // 移动、缩放量的是虚光标（fine-cursor.ts），旋转的角乘 1/30：屏幕上的 Shift 钮写这一句
+      ...(duplicate ? { keys: [{ keys: uiText("右键", "Right click"), does: uiText("叠在原处留下（接着按 G 挪开）", "Keep copy in place (G to move)") }] } : kind === "rotate" ? { keys: [{ keys: uiText("按住 Shift", "Hold Shift"), does: uiText("微调", "Fine control") }] } : kind === "move" && rails ? { keys: [{ keys: "G", does: uiText("这一下沿边滑", "Slide along edge") }] } : {}),
       ...(duplicate ? {
         secondary() { done = { k: "move" as const, d: { x: 0, y: 0, z: 0 } }; return [...adopt, dupCall(0)]; },   // 右键 = 叠在原处留下（Blender Shift+D 然后右键）
-        settled() { return done && done.k === "move" && len3(done.d) <= 1e-9 ? `原地复制了 ${what}（叠在原来的位置上，抄出来的在选区里）：按 G 挪开` : `复制了 ${what}`; },
+        settled() { return done && done.k === "move" && len3(done.d) <= 1e-9 ? `原地复制了 ${what}（叠在原来的位置上，抄出来的在选区里）：按 G 挪开` : (englishUI ? `Copied ${what}` : `复制了 ${what}`); },
       } : {}),
       frame(c, s) {
         last = s; if (slideOn(c)) return slideRun(c, { ...s, ...fine.at(s) }, null);
@@ -561,19 +562,19 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
   const makeTool = (kind: Kind): ToolClass => ({ id: kind, phonology: PEN_HOVER, shortcut: { kind: "selection-based", movedRows: true, handles: handles(kind), start(ctx, at) { return startXform(kind, ctx, at, true); } } });
   const hover = (ctx: ToolCtx, at: PointerSample): void => { ctx.preselect(preselectHit(ctx, at)); };
   /** 变换：①a 选择和 Gizmos——只认按在把手上的（把手的 op）；别的每一下底座交给默认选择行为。 */
-  const TRANSFORM_KEYS: ToolKeys = (() => { const h = [{ keys: "拖手柄", does: "挪 / 转 / 缩" }]; return { point: h, edge: h, face: h, part: h, none: h }; })();
+  const TRANSFORM_KEYS: ToolKeys = (() => { const h = [{ keys: uiText("拖手柄", "Drag handle"), does: uiText("挪 / 转 / 缩", "Move / Rotate / Scale") }]; return { point: h, edge: h, face: h, part: h, none: h }; })();
   const TRANSFORM_TOOL: ToolClass = {
     id: "transform",
     mode: { kind: "select-and-gizmos", movedRows: true, keys: TRANSFORM_KEYS, handles: handles("transform"), page: enterPartPage, hover, begin(ctx, at) { const op = ctx.grip?.op; return op ? startXform(op, ctx, at, false) : null; } },
   };
   /** 挪（Tweak；user 2026-11-13）：②b 立即选择指令式，没有把手。按在已选的上面拖 = 挪整块选区；按在没选的上面拖 = 只挪它自己，选区不变；点一下、空白处 = 默认选择行为。 */
-  const TWEAK_KEYS: ToolKeys = (() => { const h = [{ keys: "拖", does: "挪它（选着的 = 挪整块选区）；选区不变" }]; return { point: h, edge: h, face: h, part: h }; })();
+  const TWEAK_KEYS: ToolKeys = (() => { const h = [{ keys: uiText("拖", "Drag"), does: uiText("挪它（选着的 = 挪整块选区）；选区不变", "Move item or selection") }]; return { point: h, edge: h, face: h, part: h }; })();
   const TWEAK_TOOL: ToolClass = {
     id: "tweak",
     mode: { kind: "immediate-selection-command", actsOnParts: true, movedRows: true, keys: TWEAK_KEYS, hover, begin(ctx, at) { return startXform("move", ctx, at, false, false, true); } },
   };
   /** 复制：左栏「复制」（②b，有选区就挂着变换那一整家把手：拖箭头 = 复制出一份挪开，拖环 = 复制出一份转，拖小方块 = 复制出一份缩）；Shift+D（基于选区的快捷工具）。 */
-  const COPY_KEYS: ToolKeys = (() => { const h = [{ keys: "拖", does: "复制它（选着的 = 复制选区）" }]; return { point: h, edge: h, face: h, part: h }; })();
+  const COPY_KEYS: ToolKeys = (() => { const h = [{ keys: uiText("拖", "Drag"), does: uiText("复制它（选着的 = 复制选区）", "Copy item or selection") }]; return { point: h, edge: h, face: h, part: h }; })();
   const COPY_TOOL: ToolClass = {
     id: "copy",
     phonology: PEN_HOVER,

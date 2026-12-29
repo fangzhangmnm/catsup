@@ -19,6 +19,7 @@
 // 2026-12-07（Claude Opus 5.5，UX 表第 102 件）：展开着哪些、合不合成一行进工作台的视图；标题栏上「合成一行」的开关；行尾锁、锁定选择两格；右键一行。
 // 2026-12-17（Claude Opus 5.5，层次控件工单第 1 刀）：交互（折叠、划状态、改名、上移下移、拖的落点、「…」、新出来的闪）搬到公共层 ./hierarchy-control.ts，这里只交层级自己的：
 //   有哪些行、一份部件的眼睛 / 锁怎么读怎么写、×N、点一行和右键一行、排先后和换父亲落成哪条命令。上面几条讲的行为没变；「…」多了移到最上、移到最下。
+import { englishUI, uiText } from "../../../controller/ui-language.ts";
 import { modifierBadges } from "../modifier-badges.ts";
 import type { AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../../document-model/undo/index.ts";
@@ -34,7 +35,7 @@ import { openHierarchyControl, type HierarchyNode, type HierarchyOpenRows, type 
 import { assetIcon, assetLabel, assetName, assetNameCalls } from "../asset-name.ts";
 
 /** 页头的搜索框（2026-12-10 照 Blender 大纲视图摆出来）：还没做——行只排展开着的几枝，要搜到折着的得走整棵树。 */
-const SEARCH = { placeholder: "搜索名字", disabled: "还没做" } as const;
+const SEARCH = { placeholder: uiText("搜索名字", "Search by name"), disabled: uiText("还没做", "Not available yet") } as const;
 export interface HierarchyDeps {
   readonly doc: { readonly reader: AssetReader; occurrences(root: Guid): Occurrences; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): { take(): unknown; close(): void } };
   readonly scene: Guid;
@@ -59,13 +60,13 @@ export interface HierarchyDeps {
 const MERGE_OPTION = "merge";
 /** 行尾的状态能改的三样（文件模型交出 LOCKED / lockedOf = user 2026-12-07 批「可以」）：哪个 property、怎么读；别的几格照公共层的 HierarchySwitch。 */
 const SWITCHES: readonly (HierarchySwitch & { readonly flag: string; readonly read: (v: Json | undefined) => boolean })[] = [
-  { id: "eye", flag: HIDDEN, read: hiddenOf, icon: ["visibility-hide", "visibility-show"], step: ["藏起来", "显示"], did: ["藏起了", "显示了"], solo: true, mode: { icon: "visibility-show", label: "点状态 = 显示 / 藏起（Alt+点 = 只显示这一份）" } },
-  { id: "lock", flag: LOCKED, read: lockedOf, icon: ["lock", "unlock"], step: ["锁上", "解锁"], did: ["锁上了", "解锁了"], inMenu: true, mode: { icon: "lock", label: "点状态 = 锁上 / 解锁" } },
-  { id: "selectLock", flag: SELECT_LOCKED, read: selectLockedOf, icon: ["select-lock", "select"], step: ["锁定选择", "解开锁定选择"], did: ["锁定了选择：", "解开了锁定选择："], inMenu: true, mode: { icon: "select-lock", label: "点状态 = 锁定选择 / 解开" } },
+  { id: "eye", flag: HIDDEN, read: hiddenOf, icon: ["visibility-hide", "visibility-show"], step: [uiText("藏起来", "Hide"), uiText("显示", "Show")], did: ["藏起了", "显示了"], solo: true, mode: { icon: "visibility-show", label: "点状态 = 显示 / 藏起（Alt+点 = 只显示这一份）" } },
+  { id: "lock", flag: LOCKED, read: lockedOf, icon: ["lock", "unlock"], step: [uiText("锁上", "Lock"), uiText("解锁", "Unlock")], did: ["锁上了", "解锁了"], inMenu: true, mode: { icon: "lock", label: "点状态 = 锁上 / 解锁" } },
+  { id: "selectLock", flag: SELECT_LOCKED, read: selectLockedOf, icon: ["select-lock", "select"], step: [uiText("锁定选择", "Lock selection"), uiText("解开锁定选择", "Unlock selection")], did: ["锁定了选择：", "解开了锁定选择："], inMenu: true, mode: { icon: "select-lock", label: "点状态 = 锁定选择 / 解开" } },
 ];
 /** 「…」里层级自己的两项的 id。 */
 const M_MODS = "modifiers", M_CONTEXT = "context";
-const TITLE = "层级";
+const TITLE = uiText("层级", "Hierarchy");
 const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 const startsWith = (p: readonly string[], head: readonly string[]): boolean => p.length >= head.length && head.every((x, i) => x === p[i]);
 
@@ -103,9 +104,9 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
       const [h, l, s] = SWITCHES.map((x) => isOn(r, x.id));
       return { icon: h ? "visibility-hide" : "visibility-show", ...(h ? { dim: true } : {}),
         badges: [...(l ? [{ icon: "badge-lock", corner: "bottom-right" as const }] : []), ...(s ? [{ icon: "badge-select-off", corner: "bottom-left" as const }] : [])],
-        now: [h ? "藏着" : "显示着", ...(l ? ["锁着"] : []), ...(s ? ["锁定了选择"] : [])].join(" · ") };
+        now: [h ? uiText("藏着", "Hidden") : uiText("显示着", "Visible"), ...(l ? [uiText("锁着", "Locked")] : []), ...(s ? [uiText("锁定了选择", "Selection locked")] : [])].join(" · ") };
     };
-    const menu = (asset: Guid): InteractionActionItem[] => [...(modifierBadges(doc.reader, asset).length ? [{ id: M_MODS, label: "修改器…", icon: "modifier" }] : []), { id: M_CONTEXT, label: "更多…（同右键）", icon: "more" }];
+    const menu = (asset: Guid): InteractionActionItem[] => [...(modifierBadges(doc.reader, asset).length ? [{ id: M_MODS, label: uiText("修改器…", "Modifiers…"), icon: "modifier" }] : []), { id: M_CONTEXT, label: uiText("更多…（同右键）", "More (right click)"), icon: "more" }];
     const instance = (id: OccurrenceId, path: readonly string[], band: boolean): HierarchyNode<RowRef> => {
       const asset = t.asset(id), up = t.parent(id), part = t.part(id), owner = up !== null && part !== null ? t.asset(up) : null;
       const ref: RowRef = { kind: "instance", path, parent: path.slice(0, -1), owner, parts: owner !== null ? [part!] : [], asset };
@@ -157,16 +158,16 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     }
     const id = t.occurrence(r.path);
     if (id === undefined) return;
-    if (!r.path.length) { goTo([]); d.say("到了最外面一层"); return; }
-    if (a.clicks >= 2) { goTo(r.path); d.say(`进到「${labelOf(r.asset)}」里面`); return; }   // 双击一行 = 进去编辑（写视图，不是命令）
-    if (t.selectLocked(id)) { d.refuse("锁定了选择，选不了"); return; }
+    if (!r.path.length) { goTo([]); d.say(uiText("到了最外面一层", "At root")); return; }
+    if (a.clicks >= 2) { goTo(r.path); d.say((englishUI ? `Entered “${labelOf(r.asset)}”` : `进到「${labelOf(r.asset)}」里面`)); return; }   // 双击一行 = 进去编辑（写视图，不是命令）
+    if (t.selectLocked(id)) { d.refuse(uiText("锁定了选择，选不了", "Selection locked")); return; }
     if (!same(d.layerPath(), r.parent)) { d.refuse(startsWith(d.layerPath(), r.path) ? "现在就在它里面（双击它的父亲 = 出去）" : "不在现在这一层，选不了（双击它的父亲进去）"); return; }   // user 12-07：单击不跳层；只有现在这一层的孩子能选，和画布对齐
-    d.step(partClickCalls(doc.reader, scene, r.parent, r.parts[0], a.shift || a.ctrl ? "toggle" : "replace", whereOf(t, id)), "选", { done: `选了「${labelOf(r.asset)}」` });
+    d.step(partClickCalls(doc.reader, scene, r.parent, r.parts[0], a.shift || a.ctrl ? "toggle" : "replace", whereOf(t, id)), uiText("选", "Select"), { done: (englishUI ? `Selected “${labelOf(r.asset)}”` : `选了「${labelOf(r.asset)}」`) });
   }
   /** 合起来的一行 = 选上每一份（锁定了选择的除外）。 */
   function selectCopies(r: RowRef, t: Occurrences, how: "add" | "remove" | "replace"): boolean {
     const calls = sameAssetCalls(doc.reader, scene, r.parent, r.parts[0], how, (p) => { const i = t.occurrence(p); return i !== undefined && !t.selectLocked(i); });
-    return d.step(calls, "选", { done: `选了「${labelOf(r.asset)}」的每一份` });
+    return d.step(calls, uiText("选", "Select"), { done: `选了「${labelOf(r.asset)}」的每一份` });
   }
   /** 右键一行（同画布上右键同一个部件）：现在这一层的孩子、现在在的这一层那一行才弹；合起来的一行 = 先选上每一份（同单击它），再照第一份弹。 */
   function context(r: RowRef, row: string): void {
@@ -177,7 +178,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     if (!same(r.parent, lp)) { d.refuse("不在现在这一层（双击它的父亲进去再右键）"); return; }
     const each = r.parts.map((p) => t.occurrence([...r.parent, p])).filter((k): k is OccurrenceId => k !== undefined), first = each.find((k) => !t.selectLocked(k));
     if (!each.length) return;
-    if (first === undefined) { d.refuse("锁定了选择，选不了"); return; }
+    if (first === undefined) { d.refuse(uiText("锁定了选择，选不了", "Selection locked")); return; }
     if (r.kind === "copies") {
       const sel = new Set((sceneNow()?.selected ?? []).map((p) => p.join("/")));
       if (!each.every((k) => t.selectLocked(k) || sel.has([...r.parent, t.part(k)!].join("/"))) && !selectCopies(r, t, "replace")) return;

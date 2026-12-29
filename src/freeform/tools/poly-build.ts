@@ -9,6 +9,7 @@
 //   · 点回第一个点 = 合上、完成（三个点以上）；点到已经点过的别的点 = 不认，提示行说一句。
 //   · 每一帧预演就是落定时交的那一串：相邻两个点之间没有边的先连一条边（mesh.make_edge_face 两个点 = 一条边），三个点以上再把最后一个点连回第一个、照这一圈造面
 //     （mesh.make_edge_face 只给点 = 照选中点之间开口的边找一圈）。这一圈造不出面（会打结、在一条线上、已经有这张面……）= 只连线，提示行照造面的规矩说为什么。
+import { uiText } from "../../controller/ui-language.ts";
 import type { ApiCall } from "../../systems/api/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { faceBlocker } from "../ops/make-face.ts";
@@ -34,7 +35,7 @@ function pointAt(ctx: ToolCtx, V: View, M: M34, layer: string, raw: PointerSampl
   return best;
 }
 
-const KEYS: ToolKeys = { point: [{ keys: "点", does: "从这个点起" }], any: [{ keys: "点几个点", does: "连成面（两个点 = 一条线）" }] };
+const KEYS: ToolKeys = { point: [{ keys: uiText("点", "Click"), does: "从这个点起" }], any: [{ keys: "点几个点", does: "连成面（两个点 = 一条线）" }] };
 export const POLY_BUILD_TOOL: ToolClass = {
   id: "poly_build",
   phonology: { penLight: "hover" },   // 笔轻按是悬停、重按才算点选（输入模块施工单第 14 刀；之前在立场表 PEN_PRESS）。user 2026-12-11：刀、环切、面需要悬停
@@ -77,8 +78,8 @@ function start(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   };
   const say = (c: ToolCtx): void => c.hint(pts.length === 1 ? "面：接着点下一个点" : `面：${pts.length} 个点${pts.length === 2 ? "（现在落定 = 一条线）" : why ? `（围不成面：${why}；现在落定 = 只连线）` : ""}；再点最后那个点 / 点回第一个点 / 回车 = 完成`);
   return {
-    label: "面",
-    keys: (phase) => (phase === "wait" ? [{ keys: "点", does: "加一个点" }, { keys: "点回第一个点", does: "合上、完成" }] : []),
+    label: uiText("面", "Face"),
+    keys: (phase) => (phase === "wait" ? [{ keys: uiText("点", "Click"), does: "加一个点" }, { keys: "点回第一个点", does: "合上、完成" }] : []),
     frame(c, s) {
       const last = W(pts[pts.length - 1]), r = s.pf.ray(s.x, s.y, s.vp), d = { x: last.x - r.origin.x, y: last.y - r.origin.y, z: last.z - r.origin.z };
       const t = (d.x * r.dir.x + d.y * r.dir.y + d.z * r.dir.z) / ((r.dir.x * r.dir.x + r.dir.y * r.dir.y + r.dir.z * r.dir.z) || 1);
@@ -100,7 +101,7 @@ function start(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
     more: () => !closeNow,
     lift: () => !closeNow,
     /** 等下一个点的时候，最后那个点的右下方挂「完成」「取消」（没键盘的人用；同刀）。 */
-    page() { return { pin: { center: W(pts[pts.length - 1]), radius: 0 }, side: "right-below", items: [{ id: "finish", label: "完成", icon: "check", hint: "↵", action: GESTURE_FINISH }, { id: "cancel", label: "取消", icon: "x", hint: "Esc", action: GESTURE_CANCEL }] }; },
+    page() { return { pin: { center: W(pts[pts.length - 1]), radius: 0 }, side: "right-below", items: [{ id: "finish", label: uiText("完成", "Finish"), icon: "check", hint: "↵", action: GESTURE_FINISH }, { id: "cancel", label: uiText("取消", "Cancel"), icon: "x", hint: "Esc", action: GESTURE_CANCEL }] }; },
     settled() { return pts.length === 2 ? "连了一条线" : why ? `连了 ${pts.length} 个点的线（围不成面：${why}）` : `造了一张面（${pts.length} 个点）`; },
   };
 }

@@ -7,6 +7,7 @@
 //   · 整行放不下：最外面一层、上一层、现在这一层三段永远露着；中间的从外往里一段一段折进一个「…」，点「…」= 列出折掉的那几层（多级菜单），选一层 = 退到那一层。
 //     先折中间的段，折完还放不下才靠名字截断。放不下 = 这一行量出来比它能占的宽（窗口变了重新量）。
 //   · 没有单独的「回到上一层」钮：倒数第二段就是上一层、永远露着（user 12-14 问过，统筹的看法是省地方，user 没要）。
+import { englishUI, uiText } from "../../controller/ui-language.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { toggleNavMenuPopup } from "../../app/ui/nav-menu.ts";
 import type { InteractionActionItem, InteractionUiInterface } from "../interaction/ui-interface.ts";
@@ -31,7 +32,7 @@ export function layerPathPart(ui: InteractionUiInterface, el: HTMLElement): Adap
     const b = document.createElement("button");
     b.type = "button"; b.className = `crumb${it.state === "on" ? " current" : ""}`;
     b.innerHTML = `${it.icon ? iconHtml(it.icon) : ""}<span class="crumb-label"></span>`;
-    b.title = it.state === "on" ? it.label : `${it.label}（${it.tip ?? "退到这一层"}）`;   // 名字被截了也看得到全名
+    b.title = it.state === "on" ? it.label : `${it.label}（${it.tip ?? uiText("退到这一层", "Go to this level")}）`;   // 名字被截了也看得到全名
     if (it.state !== "on") b.addEventListener("click", () => ui.act(it.id));
     return b;
   };
@@ -42,9 +43,9 @@ export function layerPathPart(ui: InteractionUiInterface, el: HTMLElement): Adap
       if (folded > 0 && i >= 1 && i < 1 + folded) {
         if (i === 1) {
           const hidden = items.slice(1, 1 + folded), more = document.createElement("button");
-          more.type = "button"; more.className = "crumb crumb-more"; more.textContent = "…"; more.title = `还有 ${hidden.length} 层`;
+          more.type = "button"; more.className = "crumb crumb-more"; more.textContent = "…"; more.title = (englishUI ? `${hidden.length} more levels` : `还有 ${hidden.length} 层`);
           more.addEventListener("click", () => toggleNavMenuPopup({ anchor: more, bands: [], place: "below", onPick: (id) => ui.act(id),
-            rows: hidden.map((h) => ({ id: h.id, label: h.label, ...(h.icon ? { icon: h.icon } : {}), tip: "退到这一层" })) }));
+            rows: hidden.map((h) => ({ id: h.id, label: h.label, ...(h.icon ? { icon: h.icon } : {}), tip: uiText("退到这一层", "Go to this level") })) }));
           el.append(sep(), more);
         }
         return;

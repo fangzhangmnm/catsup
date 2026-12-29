@@ -11,6 +11,7 @@
 //   · 这组值命令说「太大了，要做得明说」（consent-question.ts）= 不是做不成：question 写那一句，确定那颗钮变成「继续」；按了 = 带着「照做」再跑一遍、落定。改一格 = 照新的值重新来。
 // 同一扇窗还有一种没有参数的：ask = 做之前问一句 yes / no（绘制工单第 66 刀，2026-12-17，Claude Opus 5.5）。不开手势、什么都不先跑；按「继续」= 关窗、跑交来的那个函数，取消 = 什么都没发生。
 // 它开着时别的手势起不了、别的命令跑不了：由交互内核在输入和 act / set 的入口拦，这个模块不管。
+import { englishUI } from "../../controller/ui-language.ts";
 import { isCanceledComment, type ApiCall, type ApiGesture } from "../../systems/api/index.ts";
 import type { CommandComment } from "../../document-model/undo/index.ts";
 import { sayAfterCommands } from "./command-say.ts";
@@ -117,7 +118,7 @@ export function openDialogModule(doc: DialogDoc): DialogModule {
       cur = null; reshow();
       if (r === "committed" && c.afterDone) c.afterDone();   // 落定了：这一份交给 afterDone（马后炮接着拿）
       else c.edit.release?.();
-      return { closed: true, said: r === "committed" ? `${c.edit.title}：做了` : `${c.edit.title}：什么都没变` };
+      return { closed: true, said: r === "committed" ? (englishUI ? `${c.edit.title} applied` : `${c.edit.title}：做了`) : (englishUI ? `${c.edit.title} unchanged` : `${c.edit.title}：什么都没变`) };
     },
     cancel() {
       if (asking) { const { title } = asking.q; asking = null; reshow(); return `${title}：没做`; }

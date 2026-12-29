@@ -10,6 +10,7 @@
 //   · 崩溃影子（上岸表第 135 件）：规矩在 src/systems/document-lifecycle/crash-shadow.ts，这里只接三样浏览器的东西——
 //     一秒一次的钟和「页面到后台了」；行李牌拿在这一页手里（Web Locks：页面崩了、关了浏览器自己放，所以别的窗口里开着的文档的帧不会被当成上次留下来的）；
 //     开机时上次留下来的帧，一次一条、不挡画面地问：恢复、丢弃、这次不管（点 × 也是这次不管）。
+import { englishUI, uiText } from "../controller/ui-language.ts";
 import { APP_VERSION } from "../version.ts";
 import { CRASH_DB_NAME, DOC_EXT, defaultDocName, downloadStamp, hex4 } from "../config.ts";
 import { crashStore, mintLuggageTag } from "./crash-store.ts";
@@ -45,35 +46,35 @@ async function offerDownload(bytes: Uint8Array, name: string): Promise<boolean> 
     });
   };
   const canShare = preferShare() && !!nav.canShare?.({ files: [f] });
-  const pick = await openChoiceSheet<"share" | "download">(`存成 ${DOC_EXT}`, `${name} · ${sizeOf(bytes.length)}。下载或分享到「文件」里；以后从菜单「打开」。`, [
-    ...(canShare ? [{ label: "分享", value: "share" as const, onPick: share }] : []),
-    { label: "下载", value: "download" as const, primary: true, onPick: () => downloadFile(f) },
+  const pick = await openChoiceSheet<"share" | "download">((englishUI ? `Save as ${DOC_EXT}` : `存成 ${DOC_EXT}`), (englishUI ? `${name} · ${sizeOf(bytes.length)}. Download or share to Files. Choose Open from the menu to resume.` : `${name} · ${sizeOf(bytes.length)}。下载或分享到「文件」里；以后从菜单「打开」。`), [
+    ...(canShare ? [{ label: uiText("分享", "Share"), value: "share" as const, onPick: share }] : []),
+    { label: uiText("下载", "Download"), value: "download" as const, primary: true, onPick: () => downloadFile(f) },
   ]);
   if (pick === null) return false;
   return pick === "share" ? await shared! : true;
 }
 
 const ask: LifecycleDeps<LifecycleDocument>["ask"] = {
-  discard: (what) => openConfirmSheet("改过还没存", `${what}的话，没存的改动会丢掉。`, { okLabel: "丢掉，继续", cancelLabel: "回去", danger: true }),
+  discard: (what) => openConfirmSheet(uiText("改过还没存", "Unsaved changes"), (englishUI ? `${what} will discard unsaved changes.` : `${what}的话，没存的改动会丢掉。`), { okLabel: uiText("丢掉，继续", "Discard and continue"), cancelLabel: uiText("回去", "Go back"), danger: true }),
   // 图库里的一份存不进本机（同步库落不了盘）时也走这一句
-  overwriteStale: (fileName) => openConfirmSheet("文件在外面被改过", `${fileName} 在这里打开之后被别的程序改过。照样存 = 用现在的样子盖掉它。`, { okLabel: "盖掉", cancelLabel: "不存", danger: true }),
+  overwriteStale: (fileName) => openConfirmSheet(uiText("文件在外面被改过", "File changed on disk"), englishUI ? `${fileName} was modified elsewhere. Overwrite those changes?` : `${fileName} 在这里打开之后被别的程序改过。照样存 = 用现在的样子盖掉它。`, { okLabel: uiText("盖掉", "Overwrite"), cancelLabel: uiText("不存", "Don’t save"), danger: true }),
   download: offerDownload,
-  droppable: (fileName, problems) => openConfirmSheet(`${fileName} 里有读不懂的东西`,
-    `下面这些读不懂。丢掉它们就能打开；丢掉的东西在下次存的时候才从文件里拿掉，不存 = 文件不变。\n\n${listOf(problems)}`, { okLabel: "丢掉这些，打开", cancelLabel: "不打开", warning: true }),
+  droppable: (fileName, problems) => openConfirmSheet((englishUI ? `Unsupported data in ${fileName}` : `${fileName} 里有读不懂的东西`),
+    englishUI ? `These items cannot be read. They will be dropped on save. Your original file is unchanged until you save.\n\n${listOf(problems)}` : `下面这些读不懂。丢掉它们就能打开；丢掉的东西在下次存的时候才从文件里拿掉，不存 = 文件不变。\n\n${listOf(problems)}`, { okLabel: uiText("丢掉这些，打开", "Discard and open"), cancelLabel: uiText("不打开", "Cancel"), warning: true }),
   // 上一个大版本存的（列的默认值工单第 2 刀，2026-12-17 Claude Opus 5.5）：一次打开合成一个框
-  convert: (fileName, says) => openConfirmSheet("打开要先转换格式", `${fileName} 是上一个大版本存的，打开要把它转换成这一版的格式：\n\n${says.join("\n\n")}\n\n转换只在内存里做，文件现在不动；打开之后存的时候，才照新的格式写回去（写成新的之后，旧版的程序读不全它）。`, { okLabel: "转换并打开", cancelLabel: "不打开" }),
-  refused: async (fileName, why, problems) => { await openConfirmSheet(`打不开 ${fileName}`, `${why}\n\n${listOf(problems)}`, { okLabel: "知道了", noCancel: true }); },
-  rename: (now) => openInputSheet("改名", { message: "下次存的时候用这个名字。", defaultValue: now, okLabel: "改" }),
+  convert: (fileName, says) => openConfirmSheet(uiText("打开要先转换格式", "Convert this project?"), englishUI ? `${fileName} needs conversion before opening. Only the in-memory copy changes. Saving in the new format may prevent older versions from reading the file.\n\n${says.join("\n\n")}` : `${fileName} 是上一个大版本存的，打开要把它转换成这一版的格式：\n\n${says.join("\n\n")}\n\n转换只在内存里做，文件现在不动；打开之后存的时候，才照新的格式写回去（写成新的之后，旧版的程序读不全它）。`, { okLabel: uiText("转换并打开", "Convert and open"), cancelLabel: uiText("不打开", "Cancel") }),
+  refused: async (fileName, why, problems) => { await openConfirmSheet((englishUI ? `Could not open ${fileName}` : `打不开 ${fileName}`), `${why}\n\n${listOf(problems)}`, { okLabel: uiText("知道了", "Got it"), noCancel: true }); },
+  rename: (now) => openInputSheet(uiText("改名", "Rename"), { message: uiText("下次存的时候用这个名字。", "Use this name the next time you save."), defaultValue: now, okLabel: uiText("改", "Rename") }),
   // 回到文件的样子（上岸表第 154 件；user 12-09「先做能做的，不说谎」）：三个钮；这一下不能反悔，面板上不写「可以反悔」
   revert: (fileName, changed) => openChoiceSheet<"revert" | "exportFirst">("回到文件的样子", `重新读一遍 ${fileName} 存着的样子${changed ? "，这里改了还没存进去的都丢掉" : "（这里没有没存的改动；文件在外面被改过的话读到的是新的）"}。回去之后不能撤销。`, [
     { label: "回到文件的样子", value: "revert", danger: changed },
     ...(changed ? [{ label: "先导出一份副本，再回", value: "exportFirst" as const, primary: true }] : []),
   ]),
-  exportForm: (fileName) => openChoiceSheet<"sealed" | "plain">("导出一份副本", `${fileName} 是加密的。加密的副本要口令才打得开（7-Zip 输口令也能开）；明文的副本谁拿到都能看。`, [
+  exportForm: (fileName) => openChoiceSheet<"sealed" | "plain">(uiText("导出一份副本", "Export a copy"), `${fileName} 是加密的。加密的副本要口令才打得开（7-Zip 输口令也能开）；明文的副本谁拿到都能看。`, [
     { label: "加密的副本", value: "sealed", primary: true },
     { label: "明文的副本", value: "plain", danger: true },
   ]),
-  decrypt: (fileName, inLibrary) => openConfirmSheet("解除加密？", inLibrary ? `${fileName} 会变回明文，存在这台设备和云端（网盘的版本历史里也是明文）。` : `${fileName} 下次存的时候写成明文，谁拿到文件都能看。`, { okLabel: "解除加密", cancelLabel: "回去", danger: true }),
+  decrypt: (fileName, inLibrary) => openConfirmSheet("解除加密？", inLibrary ? `${fileName} 会变回明文，存在这台设备和云端（网盘的版本历史里也是明文）。` : `${fileName} 下次存的时候写成明文，谁拿到文件都能看。`, { okLabel: "解除加密", cancelLabel: uiText("回去", "Go back"), danger: true }),
 };
 
 /** 导出一份副本：触屏 = 分享，电脑 = 下载（src/app/share-or-download.ts）。交回要说的一句；人取消了 = null。 */
@@ -117,9 +118,9 @@ async function askLeftovers(lifecycle: DocumentLifecycle): Promise<void> {
       id: "crash-shadow-leftover", level: "warning", timeoutMs: null,
       text: `上次没存的「${l.name}」还留着一份（${t.getMonth() + 1}/${t.getDate()} ${p2(t.getHours())}:${p2(t.getMinutes())}，${l.home === "file" ? "硬盘上的文件改过没存回去的样子" : "还没有家的文档"}）。恢复 = 开成一份新的、还没有家的文档。`,
       actions: [
-        { label: "恢复", primary: true, onClick: () => { void lifecycle.recover(l).finally(next); } },
-        { label: "丢弃", onClick: () => { void lifecycle.forget(l).finally(next); } },
-        { label: "这次不管", onClick: next },
+        { label: uiText("恢复", "Restore"), primary: true, onClick: () => { void lifecycle.recover(l).finally(next); } },
+        { label: uiText("丢弃", "Discard"), onClick: () => { void lifecycle.forget(l).finally(next); } },
+        { label: uiText("这次不管", "Skip"), onClick: next },
       ],
     });
   };
@@ -133,6 +134,7 @@ export type DocumentPageParts<D extends LifecycleDocument> = Pick<LifecycleDeps<
 export function mountDocumentPage<D extends LifecycleDocument>(parts: DocumentPageParts<D>, dropOther?: (files: readonly File[]) => boolean): DocumentLifecycle {
   initSheets();
   const lifecycle = openDocumentLifecycle({
+    englishUI,
     ...parts,
     codec: streamZipCodec,
     manifest: { conventions: { up: "+Z", length: "m", angle: "deg", color: "sRGB" }, writtenBy: `CatsUp ${APP_VERSION}` },

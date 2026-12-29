@@ -8,6 +8,7 @@
 // 修改器挂在定义上：同一个定义的每一份一起变（部件的覆盖里写 modifiers 不生效）。
 // edited 2026-12-08 by Claude Fable 5.2（工单第 6 刀）：每个条目多「上移」「下移」（modifier.move；2026-12-09 换成拖着排，2026-12-10 又换回「⋯」里的上移、下移，见下面 drag）；排在「有新造的行」的修改器（细分）后面的条目写一句
 //   「算出来的那一部分点不中、吸不到」（不拦，工单第 5 节第 6 刀第 5 件）；细分的级数改到估计的面数很大时先问一句 yes / no（../../tools/subdivision-question.ts）。
+import { uiText } from "../../../controller/ui-language.ts";
 import type { AssetDoc, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import { geometryTypeName } from "../../../document-model/geometry-type/index.ts";
 import { MODIFIERS, MODIFIER_REGISTRY, readModifiers, type ModifierSlot, type ModifierStanding } from "../../../systems/modifiers/index.ts";
@@ -61,15 +62,15 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
     //   上移 = 挪到前一个条目前面；下移 = 挪到后一个条目的后面（= 再后一个的前面，没有 = 最后）。没有身份的条目挪不了、也当不了参照。
     const prev = at > 0 ? guidOf(slots[at - 1]!) : null, next = at + 2 < slots.length ? guidOf(slots[at + 2]!) : null;
     const order = guid === null ? [] : [
-      { id: `${MOVE}${guid}/${prev ?? ""}`, label: "上移", icon: "chevron-up", ...(at === 0 || prev === null ? { disabled: "已经在最前面" } : {}) },
-      { id: `${MOVE}${guid}/${next ?? ""}`, label: "下移", icon: "chevron-down", ...(at >= slots.length - 1 || (next === null && at + 2 < slots.length) ? { disabled: "已经在最后面" } : {}) },
+      { id: `${MOVE}${guid}/${prev ?? ""}`, label: uiText("上移", "Move up"), icon: "chevron-up", ...(at === 0 || prev === null ? { disabled: "已经在最前面" } : {}) },
+      { id: `${MOVE}${guid}/${next ?? ""}`, label: uiText("下移", "Move down"), icon: "chevron-down", ...(at >= slots.length - 1 || (next === null && at + 2 < slots.length) ? { disabled: "已经在最后面" } : {}) },
     ];
     const remove = [...order, ...(guid === null ? [] : [{ id: REMOVE + guid, label: "拿掉", icon: "trash-can", hint: "把这个修改器从清单里拿掉" }])];
     if (!("item" in slot)) return { id: sectionId(guid, at), title: "读不懂的条目", fields: [], items: [], menu: remove, note: `${WHY.unreadable}：带着、不算，存的时候原样写回` };
     const it = slot.item, face = MODIFIER_FACES[it.type], scope = MODIFIER_SCOPE_FACES[it.scope];
     const head = { id: sectionId(it.guid, at), title: labelOf(it.type), ...(face ? { icon: face.icon } : {}), ...(scope ? { marks: [scope] } : {}), items: [], menu: remove };
     if (st.kind === "skipped") return { ...head, fields: [], note: `${WHY[st.why]}：带着、不算，存的时候原样写回` };
-    const toggle = field(`${KEY}${it.guid}/enabled`, { kind: "bool", label: "开着", def: true, scope: "session" }, it.enabled);   // 块标题行上的勾选框
+    const toggle = field(`${KEY}${it.guid}/enabled`, { kind: "bool", label: uiText("开着", "On"), def: true, scope: "session" }, it.enabled);   // 块标题行上的勾选框
     const fields: InteractionField[] = [];
     // 表里写了的参数也出（2026-12-09）：老的条目里没有这一格的（mirror 1.0.0 没有 keep），照这一种修改器写明的「没写 = 什么」显示（= 它的默认值），能改
     const defaults = (MODIFIER_REGISTRY.get(it.type)?.params.defaults ?? {}) as { readonly [k: string]: unknown };
@@ -113,7 +114,7 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
       const title = labelOf(slot.item.type);
       const now = { params: slot.item.params, enabled: slot.item.enabled };
       // 对称改轴、改留哪一半、打开 = 同一步里再切一次（setModifierCalls；2026-12-09，试行）
-      if (what === "enabled") d.step(setModifierCalls(s.asset, slot.item.type, guid, now, { enabled: value === true }), value === true ? "打开修改器" : "关掉修改器", { done: `${value === true ? "打开了" : "关掉了"}「${title}」` });
+      if (what === "enabled") d.step(setModifierCalls(s.asset, slot.item.type, guid, now, { enabled: value === true }), value === true ? "打开修改器" : "关掉修改器", { done: `${value === true ? uiText("打开了", "Opened") : "关掉了"}「${title}」` });
       else if (what === "param" && name) {
         if (slot.item.params[name] === value) return true;
         const go = (): void => { d.step(setModifierCalls(s.asset, slot.item.type, guid, now, { params: { [name]: value as string | number | boolean } }), "改修改器的参数", { done: `改了「${title}」的参数` }); };

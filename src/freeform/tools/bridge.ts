@@ -6,6 +6,7 @@
 //   · 不看选区。一头：点在面上 = 这张面；点在破口的边、没有面的边上 = 顺着它一直走到底的那一整圈 / 一整串。两边都有面的边不认。
 //   · 一头有好几张面 = 先选好两头再拿工具，选区旁边的小页上一颗「桥接」（同橡皮的「删除」「溶解」），或者右键。整个选区是连着的一块（桥接刚连出来的那一圈就是）= 不挂。
 //   · 走过又退回来的：同日先做成了「第一下 = 选中，选区就是第一头」——点一下有时是选、有时是连，破坏了②b「点一下 = 普通的选区操作」，拿掉了。
+import { uiText } from "../../controller/ui-language.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { ApiCall } from "../../systems/api/index.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
@@ -41,7 +42,7 @@ function editOf(ctx: ToolCtx, g: Guid, s: Ends, n: LoopSurvey, start: Values): L
     ...(n.closed ? [{ key: "twist", def: { kind: "number", label: "扭转", def: 0, min: -1000, max: 1000, step: 1, scope: S, pinned: "bar" } as OptionDef }] : []),
     ...Object.entries(shape).map(([key, def]) => ({ key, def: def as OptionDef })),
   ];
-  return { title: "桥接", fields, values: Object.fromEntries(fields.map((f) => [f.key, start[f.key] ?? f.def.def])), changed: (v) => [callOf(g, s, v)],
+  return { title: uiText("桥接", "Bridge"), fields, values: Object.fromEntries(fields.map((f) => [f.key, start[f.key] ?? f.def.def])), changed: (v) => [callOf(g, s, v)],
     repeat: (v, now) => { if (now !== g) return null; const s2 = liveEnds(ctx, g); return joins(surveyOf(ctx, g, s2)) ? [callOf(g, s2, v)] : null; } };
 }
 
@@ -51,7 +52,7 @@ export function bridgeItem(ctx: ToolCtx, g: Guid, atOpen: Ends, start: Values = 
   const first = surveyOf(ctx, g, atOpen);
   if (!first || (first.count < 2 && !first.forked)) return null;
   let edit: LastStepEdit | null = null;
-  return { id: "bridge", label: "桥接",
+  return { id: "bridge", label: uiText("桥接", "Bridge"),
     calls: () => {
       const s = liveEnds(ctx, g), n = surveyOf(ctx, g, s);
       edit = joins(n) ? editOf(ctx, g, s, n, start) : null;
@@ -158,7 +159,7 @@ function start(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   const ready = (c: ToolCtx, s: PointerSample): boolean => { const t = secondAt(c, s); return t !== null && "all" in t; };
   let edit: LastStepEdit | null = null;
   return {
-    label: "桥接",
+    label: uiText("桥接", "Bridge"),
     keys: (phase) => (phase === "wait" ? [{ keys: "点另一头", does: "连上" }] : []),
     frame(c, s) {
       const t = secondAt(c, s);
@@ -175,7 +176,7 @@ function start(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
     },
     more: (c, s) => !ready(c, s),   // 指着连得上的第二头 = 这是最后一步
     lift: (c, s) => !ready(c, s),
-    page: () => ({ pin: { center: from, radius: 0 }, side: "right-below", items: [{ id: "cancel", label: "取消", icon: "x", hint: "Esc", action: GESTURE_CANCEL }] }),
+    page: () => ({ pin: { center: from, radius: 0 }, side: "right-below", items: [{ id: "cancel", label: uiText("取消", "Cancel"), icon: "x", hint: "Esc", action: GESTURE_CANCEL }] }),
     settled(_c, said: readonly CommandComment[]) { return !edit ? "桥接：没点第二头，没连" : said.some((x) => x.code === "bridgeNoNewFaces") ? "桥接：没有新面，两头之间本来就有面；只挖掉了点中的面" : "桥接：连上了"; },
     lastStepEdit: () => edit,
   };

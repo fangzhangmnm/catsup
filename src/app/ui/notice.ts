@@ -2,6 +2,7 @@
 // 签名照抄 WeebPaint src/ui/notice.ts 的消费者面；实现是 CatsUp 自己的——等 @internal/ui 包立户后换 import。
 // created 2026-09-06 by Claude Fable 5.1
 
+import { uiText } from "../../controller/ui-language.ts";
 export type NoticeLevel = "neutral" | "info" | "warning" | "error";
 export interface NoticeAction { label: string; onClick: () => void; primary?: boolean }
 export interface NoticeOpts {
@@ -63,7 +64,7 @@ export function showNotice(opts: NoticeOpts): NoticeHandle {
   const x = document.createElement("button");
   x.type = "button";
   x.className = "toast-x";
-  x.setAttribute("aria-label", "关闭");
+  x.setAttribute("aria-label", uiText("关闭", "Close"));
   x.textContent = "×";
   x.addEventListener("click", close);
   el.appendChild(x);

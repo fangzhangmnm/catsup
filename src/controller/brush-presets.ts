@@ -6,6 +6,7 @@
 // 这一家知道：一支笔 = 画画内核的一个预设 + 它在 paint.stroke 里怎么叠（wash = max、buildup = over）、擦不擦、是不是一格一格的。不碰浏览器、不认识文档。
 // 加一支笔 = 表里加一行（id 定了不改、不重用）；下拉里的先后 = 表的先后。
 
+import { uiText } from "./ui-language.ts";
 export interface BrushPresetRow {
   readonly id: string;
   readonly label: string;
@@ -27,22 +28,22 @@ const row = (r: BrushPresetRow): BrushPresetRow => r;
 
 /** 画笔那一个下拉。 */
 export const PEN_PRESETS: readonly BrushPresetRow[] = [
-  row({ id: "default-brush-pencil", label: "铅笔", tool: "brush", pixel: false, size: 6, sizeMax: 80, hardness: 0.75, composite: "wash",
+  row({ id: "default-brush-pencil", label: uiText("铅笔", "Pencil"), tool: "brush", pixel: false, size: 6, sizeMax: 80, hardness: 0.75, composite: "wash",
     feel: { spacing: 0.06, sizeCoeff: 0.5, opaCoeff: 0.35, flowCoeff: 0.3, pressureGamma: 1, pressureLPF: 50, taper: { in: 0, out: 0 }, taperFloor: 0.4, smooth: { streamline: 0.1, stabilization: 0.15 } } }),
-  row({ id: "default-brush-ink", label: "勾线", tool: "brush", pixel: false, size: 8, sizeMax: 60, hardness: 0.5, composite: "wash",
+  row({ id: "default-brush-ink", label: uiText("勾线", "Ink"), tool: "brush", pixel: false, size: 8, sizeMax: 60, hardness: 0.5, composite: "wash",
     feel: { spacing: 0.06, sizeCoeff: 0.95, opaCoeff: 0, flowCoeff: 0, pressureGamma: 0.5, pressureLPF: 50, taper: { in: 0.5, out: 0 }, taperFloor: 0.4, smooth: { streamline: 0.5, stabilization: 0.5 } } }),
-  row({ id: "default-brush-fill", label: "平涂", tool: "brush", pixel: false, size: 50, sizeMax: 800, hardness: 0.9, composite: "wash",
+  row({ id: "default-brush-fill", label: uiText("平涂", "Flat"), tool: "brush", pixel: false, size: 50, sizeMax: 800, hardness: 0.9, composite: "wash",
     feel: { spacing: 0.06, sizeCoeff: 1, opaCoeff: 0, flowCoeff: 0, pressureGamma: 1.2, pressureLPF: 50, taper: { in: 0.5, out: 0 }, taperFloor: 0.4, smooth: { streamline: 0.1, stabilization: 0.2 } } }),
-  row({ id: "default-brush-pixel", label: "像素笔", tool: "brush", pixel: true, size: 1, sizeMax: 64, hardness: 1, composite: "wash",
+  row({ id: "default-brush-pixel", label: uiText("像素笔", "Pixel"), tool: "brush", pixel: true, size: 1, sizeMax: 64, hardness: 1, composite: "wash",
     feel: { spacing: 0.5, sizeCoeff: 0, opaCoeff: 0, flowCoeff: 0, pressureGamma: 1, pressureLPF: 0, taper: { in: 0, out: 0 }, taperFloor: 0.4, smooth: { streamline: 0, stabilization: 0 } } }),
 ];
 /** 橡皮那一个下拉。 */
 export const ERASER_PRESETS: readonly BrushPresetRow[] = [
-  row({ id: "default-eraser-hard", label: "硬橡皮", tool: "eraser", pixel: false, size: 30, sizeMax: 300, hardness: 0.5, composite: "wash",
+  row({ id: "default-eraser-hard", label: uiText("硬橡皮", "Hard eraser"), tool: "eraser", pixel: false, size: 30, sizeMax: 300, hardness: 0.5, composite: "wash",
     feel: { spacing: 0.04, sizeCoeff: 1, opaCoeff: 0, flowCoeff: 0, pressureGamma: 1, pressureLPF: 50, taper: { in: 0.5, out: 0.5 }, taperFloor: 0.4, smooth: { streamline: 0, stabilization: 0 } } }),
-  row({ id: "default-eraser-soft", label: "软橡皮", tool: "eraser", pixel: false, size: 125, sizeMax: 800, hardness: 0, composite: "buildup",
+  row({ id: "default-eraser-soft", label: uiText("软橡皮", "Soft eraser"), tool: "eraser", pixel: false, size: 125, sizeMax: 800, hardness: 0, composite: "buildup",
     feel: { spacing: 0.1, sizeCoeff: 0, opaCoeff: 0, flowCoeff: 1, pressureGamma: 1, pressureLPF: 50, taper: { in: 0, out: 0 }, taperFloor: 0.4, smooth: { streamline: 0, stabilization: 0.1 } } }),
-  row({ id: "default-eraser-pixel", label: "像素橡皮", tool: "eraser", pixel: true, size: 1, sizeMax: 64, hardness: 1, composite: "wash",
+  row({ id: "default-eraser-pixel", label: uiText("像素橡皮", "Pixel eraser"), tool: "eraser", pixel: true, size: 1, sizeMax: 64, hardness: 1, composite: "wash",
     feel: { spacing: 0.5, sizeCoeff: 0, opaCoeff: 0, flowCoeff: 0, pressureGamma: 1, pressureLPF: 0, taper: { in: 0, out: 0 }, taperFloor: 0.4, smooth: { streamline: 0, stabilization: 0 } } }),
 ];
 

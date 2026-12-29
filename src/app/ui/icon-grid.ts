@@ -11,6 +11,7 @@
 //   · 名字放不下 = 一档一档缩字号（最小 8.5px），还放不下再收字距（user 12-02「字放不下可以小字号之类的，以后英文可以减字宽字号」）。
 //   · 图标名在页面的 sprite 里没有 = 画一个虚线框，里面放名字的第一个字（等图标库画）。
 // 格子不认识工具、命令、选区：项的意思和点了做什么全归调用的人（适配器的 src/user-space/ui-adapter/context-popup.ts、界面小部件「工具栏」./tool-rail.ts）。
+import { uiText } from "../../controller/ui-language.ts";
 import { iconHtml } from "./icon.ts";
 import type { PopupMenuItem } from "./popup-menu.ts";
 
@@ -63,7 +64,7 @@ const GLYPH_PATHS: Readonly<Record<string, string>> = {
 };
 const glyphSvg = (d: string): string => `<svg class="icon-cell-glyph" viewBox="0 0 10 10" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const keyHtml = (k: string): string => [...k].map((ch) => (ch === MOUSE_MARK ? MOUSE_SVG : GLYPH_PATHS[ch] ? glyphSvg(GLYPH_PATHS[ch]!) : esc(ch))).join("");
-const keyText = (k: string): string => k.split(MOUSE_MARK).join("点");
+const keyText = (k: string): string => k.split(MOUSE_MARK).join(uiText("点", "Click"));
 const hasIcon = (name: string): boolean => document.getElementById(name) instanceof SVGSymbolElement;
 
 /** 一格里面的画法：图标（sprite 里没有 = 虚线框 + 名字的第一个字）+ 下面小字 + 右上角键。more = 小字后面跟一个「›」。 */

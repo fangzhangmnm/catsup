@@ -6,15 +6,16 @@
 //   ⌘ 和 Ctrl 一起按着时只显示 ⌘（键盘路由交的 mods.ctrl 把 ⌘ 算进去了，分不出另一颗 Ctrl 有没有按着）。
 //   · 一个组合一格（「Ctrl Shift Z」「Shift 左键」）；同一个组合连着按 = 那一格记「×N」；只按了修饰键也显示（「Shift」），按住的连发不算。
 //   · 最多留 MAX 格，每格 FADE_MS 之后淡掉。开关还没有住处（默认开；放哪儿 user 没定）。
+import { uiText } from "../../controller/ui-language.ts";
 import type { InputWatch, KeyEvent } from "../../user-space/input-abstraction/index.ts";
 
 const MAX = 5, FADE_MS = 2500;
 const MOD_KEYS: Readonly<Record<string, string>> = { Shift: "Shift", Control: "Ctrl", Alt: "Alt", Meta: "⌘" };
 const NAMED: Readonly<Record<string, string>> = {
-  " ": "空格", Escape: "Esc", Enter: "回车", Backspace: "退格", Delete: "Del", Tab: "Tab",
+  " ": uiText("空格", "Space"), Escape: "Esc", Enter: uiText("回车", "Enter"), Backspace: uiText("退格", "Backspace"), Delete: "Del", Tab: "Tab",
   ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→",
 };
-const BUTTON = ["左键", "中键", "右键"] as const;
+const BUTTON = [uiText("左键", "Left click"), uiText("中键", "Middle click"), uiText("右键", "Right click")] as const;
 
 type Mods = { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean; readonly meta: boolean };
 function modsOf(m: Mods, except?: string): string[] {

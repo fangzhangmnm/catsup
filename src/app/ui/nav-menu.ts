@@ -6,6 +6,7 @@
 // 一层 = 几栏图标格子（./icon-grid.ts 的画法），或者几行文字。点了带下一层的一格 / 一行 = 同一个窗里换成下一层，上面的路径多一段；点路径上的一段 = 回到那一层。
 //   不再往旁边弹第二块（以前：格子旁边再出一块、文字菜单旁边再弹一层）。层数不限。
 // 这个模块不认识工具、命令、选区：项的意思和点了做什么归调用的人。
+import { uiText } from "../../controller/ui-language.ts";
 import { iconHtml } from "./icon.ts";
 import { renderIconBands, type IconGridBand, type IconGridCell } from "./icon-grid.ts";
 import type { PopupMenuItem } from "./popup-menu.ts";
@@ -16,7 +17,7 @@ import { type MenuLayer, toggleMenuLayer } from "./menu-layer.ts";
 export interface NavLevel { readonly title: string; readonly bands?: readonly IconGridBand[]; readonly rows?: readonly PopupMenuItem<string>[] }
 export interface NavMenuHandle { readonly el: HTMLElement; dispose(): void }
 /** 路径上最外面那一层没有标题时写的字。 */
-const ROOT_CRUMB = "全部";
+const ROOT_CRUMB = uiText("全部", "All");
 
 export function mountNavMenu(host: HTMLElement, spec: { readonly root: NavLevel; onPick(id: string): void }): NavMenuHandle {
   const el = document.createElement("div");
@@ -82,6 +83,6 @@ export function closeNavMenuPopup(): void { _pop?.close(); }
  */
 export function toggleNavMenuPopup(opts: { readonly anchor: HTMLElement; readonly bands: readonly IconGridBand[]; /** 第一层还有几行文字（排在格子下面；顶栏的模式下拉、paint target 用，2026-12-12）。 */ readonly rows?: readonly PopupMenuItem<string>[]; onPick(id: string): void;
   /** above = 摆在钮的上面；below = 摆在钮的下面（顶栏的钮）；不给 = 摆在钮的旁边。 */ readonly place?: "above" | "below" }): void {
-  _pop = toggleMenuLayer({ label: "多级菜单", opener: opts.anchor, rules: opts.place === "above" ? ABOVE : opts.place === "below" ? BELOW : BESIDE, className: "nav-menu-pop",
+  _pop = toggleMenuLayer({ label: uiText("多级菜单", "Menu"), opener: opts.anchor, rules: opts.place === "above" ? ABOVE : opts.place === "below" ? BELOW : BESIDE, className: "nav-menu-pop",
     fill: (l) => { mountNavMenu(l.el, { root: { title: "", bands: opts.bands, ...(opts.rows ? { rows: opts.rows } : {}) }, onPick: (id) => { l.close(); opts.onPick(id); } }); } });
 }

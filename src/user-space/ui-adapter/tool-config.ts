@@ -1,6 +1,7 @@
 // src/user-space/ui-adapter/tool-config.ts —— 工具仪表盘（toolConfig；右下角那一条，UX 表第 43 件）：display.toolConfig → 一条带「…」的字段条。
 // created 2026-12-02 by Claude Opus 5.5。改一格 = ui.set(那一格的配置组, 键, 值)；露哪几格、哪几格上条、值是实心还是空心都由交互内核交出来。
 // 这里留的只有排版的记忆：「…」展没展开（这次会话；换了主人照旧）。摆法归界面小部件 field-strip.ts。
+import { uiText } from "../../controller/ui-language.ts";
 import type { InteractionUiInterface } from "../interaction/ui-interface.ts";
 import { createFieldStrip } from "../../app/ui/field-strip.ts";
 import { pointColorPanel } from "./color-panel.ts";
@@ -8,7 +9,7 @@ import type { AdapterPart } from "./part.ts";
 
 export function toolConfigPart(ui: InteractionUiInterface, root: HTMLElement): AdapterPart {
   const tc = ui.cursor(), el = document.createElement("div");
-  el.className = "hud fstrip fstrip-tool-config"; el.setAttribute("aria-label", "工具仪表盘");
+  el.className = "hud fstrip fstrip-tool-config"; el.setAttribute("aria-label", uiText("工具仪表盘", "Tool options"));
   root.appendChild(el);
   let open = false, dirty = true;
   const strip = createFieldStrip(el);

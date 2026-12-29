@@ -10,6 +10,7 @@
 //   够不着文档、工作台、系统层、数据基座、交互内核的内部。只有 src/app/boot.ts import 这个目录。
 // 左上的 ☰ 和保存钮（上岸表第 132 件，2026-12-02）：display.document → 保存钮的样子和悬停的话、☰ 点开的菜单；点了 = act(项的 id)。
 // 页面上常驻、新程序还没接的钮（物件、工作台下拉）也在这里摆：灰着，悬停说「还没接」（user 2026-11-30：「全量的ui都恢复，没接的先灰调」）。
+import { uiText } from "../../controller/ui-language.ts";
 import { layoutLines, maxWidthOf } from "../../app/ui/line-break.ts";
 import type { InteractionActionItem, InteractionUiInterface } from "../interaction/ui-interface.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
@@ -64,7 +65,7 @@ export interface UiAdapterPlaces {
   readonly stage: HTMLElement;
 }
 
-const NOT_YET = "还没接";
+const NOT_YET = uiText("还没接", "Unavailable");
 
 /** 左栏让出多高（--quick-reserve）：顶栏下面几排（路径、快捷按键面板）的总高。只在这里写（2026-12-14 起；之前只算快捷按键面板，在 quick-panel.ts）。
  *  左上这一列 = 顶栏一排 + 下面露着的几排；下面一排都没露 = 0。量的是 .hud-topstack 和它的第一排，排版的记忆，只写这一个 CSS 变量。 */
@@ -142,7 +143,7 @@ function documentPart(ui: InteractionUiInterface, btn: { readonly menu: HTMLButt
   door.addEventListener("click", () => { const d = ui.display.document.door; if (d) ui.act(d.id); }, { signal: off.signal });
   btn.lock.append(door);
   let flashSeen = ui.display.document.lockFlash;
-  btn.menu.disabled = false; btn.save.disabled = false; btn.menu.title = "菜单";
+  btn.menu.disabled = false; btn.save.disabled = false; btn.menu.title = uiText("菜单", "Menu");
   btn.save.addEventListener("click", () => ui.act(ui.display.document.save.id), { signal: off.signal });
   btn.menu.addEventListener("click", () => togglePopupMenu<string>({
     anchor: btn.menu,

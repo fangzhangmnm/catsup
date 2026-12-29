@@ -188,6 +188,7 @@ export interface LibraryDeps extends LibraryPorts {
 export interface ShowStart { readonly activePath?: readonly string[]; /** 包里读到的工作台的值（工作台的客户读出来的；这个文件不看里面）。 */ readonly workbench?: unknown }
 
 export interface LifecycleDeps<Document extends LifecycleDocument> {
+  readonly englishUI?: boolean;
   readonly codec: ZipCodec;
   /** 怎么照一批读好的内容建一份文档。每建一份叫一次（每份文档自己的戳的来源）。 */
   build(): Build<Document>;
@@ -332,7 +333,13 @@ export const LIBRARY_AUTOSAVE_IDLE_MS = 30_000;
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /** 整份拒开时给人的一段话：为什么打不开。refused = 起头的那一格（容器、内核的号对不上、读不出来、坏了）；没有 = 别的原因。 */
-export function explainRefusal(problems: readonly Problem[], refused: PackageDoor<FileSide>["cannotOpen"] = null): string {
+export function explainRefusal(problems: readonly Problem[], refused: PackageDoor<FileSide>["cannotOpen"] = null, englishUI = false): string {
+  if (englishUI) {
+    if (refused?.kind === "newer-major") return "This project requires a newer version of CatsUp.";
+    if (refused?.kind === "older-major" || problems.some(p => p.reason.startsWith(OLD_PROGRAM_REASON))) return "This project uses an unsupported older format. Your file is unchanged.";
+    if (problems.some(p => p.reason.startsWith("not a readable package"))) return "This file is not a readable .catsup package.";
+    return "CatsUp could not read required project data. Your file is unchanged.";
+  }
   if (refused !== null) {
     const now = refused.program ? formatVersion(refused.program) : "?", who = refused.where.length === 0 ? "zip 容器" : `${placeSaid(refused.where)}（${refused.who}）`;
     if (refused.where.length === 0 && refused.kind === "unreadable-version") {
@@ -426,6 +433,8 @@ function columnNotesSaid(notes: readonly { readonly code: string; readonly [k: s
 const damagedSaid = (p: Problem): string => `${p.at}：读不懂（${p.reason}），没读、照默认，存的时候换成这一版的`;
 
 export function openDocumentLifecycle<Document extends LifecycleDocument>(d: LifecycleDeps<Document>): DocumentLifecycle {
+  const englishUI = d.englishUI;
+  const uiText = (zh: string, en: string): string => englishUI ? en : zh;
   /** 上一次存成的那一下，没写进文件的格子（那一格里带着版本不对拒读的东西）。 */
   let unwritten: readonly string[] = [];
   /** 开着的那一份。start() 之前 = null。 */
@@ -620,8 +629,8 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   }
 
   async function refuse(name: string, problems: readonly Problem[], refused: PackageDoor<FileSide>["cannotOpen"] = null): Promise<OpenOutcome> {
-    say(`没打开 ${name}`);
-    await d.ask.refused(name, explainRefusal(problems, refused), problems);
+    say(englishUI ? `Could not open ${name}` : `没打开 ${name}`);
+    await d.ask.refused(name, explainRefusal(problems, refused, englishUI), problems);
     return { k: "refused", name, problems };
   }
   /** how = "restored"：p 是崩溃影子的一帧（没有句柄），装上之后算改过没存。 */
@@ -659,7 +668,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     for (const c of columns) console.info(`column at the door: ${c}`);
     logUnread(outside);
     const unread = [...outside, ...install(file, library !== null ? { kind: "library", identifier: library } : p.handle ? { kind: "file", handle: p.handle, mtime: p.mtime } : { kind: "none" }, bare(p.name.replace(/\.zip$/i, "")), how, { workbench: door.tenants.get(d.workbenchTenant.client.who) }, door.tenants, { ...o, sealed: isSealed })];
-    say(`${how === "restored" ? "恢复了" : "打开了"} ${p.name}${isSealed ? "（加密的）" : ""}${how === "restored" ? "：还没有家、还没存" : ""}${library !== null ? "：图库里的，改了停一会儿会自己存" : ""}${lock.state() === "locked" ? "：锁着，在这里改了不会存回文件；点「接着改」之后才存得回去" : ""}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${door.converted.length ? "：转换成了这一版的格式（文件还是原来的样子，下次存的时候才写成新的）" : ""}${unread.length ? `；${unreadSaid(unread)}${door.carried.length ? "；没读的存的时候原样写回，大纲「资源」页的「读不了的数据」那一页看得到、清得掉" : ""}` : ""}${columns.length ? `；${columns.slice(0, 2).join("；")}${columns.length > 2 ? `……（共 ${columns.length} 条，都在控制台）` : ""}` : ""}`);
+    say(`${how === "restored" ? "恢复了" : uiText("打开了", "Opened")} ${p.name}${isSealed ? "（加密的）" : ""}${how === "restored" ? "：还没有家、还没存" : ""}${library !== null ? "：图库里的，改了停一会儿会自己存" : ""}${lock.state() === "locked" ? "：锁着，在这里改了不会存回文件；点「接着改」之后才存得回去" : ""}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${door.converted.length ? "：转换成了这一版的格式（文件还是原来的样子，下次存的时候才写成新的）" : ""}${unread.length ? `；${unreadSaid(unread)}${door.carried.length ? "；没读的存的时候原样写回，大纲「资源」页的「读不了的数据」那一页看得到、清得掉" : ""}` : ""}${columns.length ? `；${columns.slice(0, 2).join("；")}${columns.length > 2 ? `……（共 ${columns.length} 条，都在控制台）` : ""}` : ""}`);
     return { k: "opened", name: p.name, dropped: drop, unread };
   }
 
@@ -675,7 +684,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   async function openLibraryBytes(identifier: string, fileName: string, o: { readonly quiet?: boolean } = {}): Promise<OpenOutcome> {
     let bytes: Uint8Array | null;
     try { bytes = await lib!.read(identifier, o.quiet ? { quiet: true } : {}); }
-    catch (e) { say(`没打开 ${fileName}：${messageOf(e)}`); return { k: "cancelled" }; }
+    catch (e) { say((englishUI ? `Could not open ${fileName}: ${messageOf(e)}` : `没打开 ${fileName}：${messageOf(e)}`)); return { k: "cancelled" }; }
     if (!bytes) { say(`没打开 ${fileName}：这台设备上没有这一份，云端现在也拿不到`); return { k: "cancelled" }; }
     return openBytes({ name: fileName, bytes, handle: null, mtime: null }, "opened", identifier, true, o);
   }
@@ -684,7 +693,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   /** 导出一份副本；交回交出去了没有（人取消了 = false）。加密的先问要加密的还是明文的。 */
   async function exportInner(): Promise<boolean> {
     const f = need();
-    if (f.document.gestureOpen) { say("手上的这一步做完再导出"); return false; }
+    if (f.document.gestureOpen) { say(uiText("手上的这一步做完再导出", "Finish the current step before exporting")); return false; }
     let bytes = await packageBytes(f.copy({ tenants: carried(), thumbnail: shot() }), d.codec), name = `${bare(home.fileName())}-${d.stamp()}${d.suffix}`;
     let form: "sealed" | "plain" | null = null;
     if (sealed) {
@@ -712,18 +721,18 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   }
   /** 手上这一件做完之后接着做一件（busy 还占着的那一拍之后）。 */
   function exclusiveAfter(fn: () => Promise<void>): Promise<void> {
-    return Promise.resolve().then(async () => { while (busy) await new Promise((r) => setTimeout(r, 0)); await quiet("重读", fn); });
+    return Promise.resolve().then(async () => { while (busy) await new Promise((r) => setTimeout(r, 0)); await quiet(uiText("重读", "Reload"), fn); });
   }
   const sayOfSave = (r: SaveOutcome): string => {
     switch (r.k) {
-      case "blank": return "新的文档，一笔没动：没什么可存";
-      case "stored": return `${r.born ? "存进图库了" : "存好了"}：${r.name}${r.pushed ? "，传上去了" : `，在这台设备的图库里，还没传上去${r.why && r.why !== "not-attempted" ? `（${r.why}）` : ""}`}`;
+      case "blank": return uiText("新的文档，一笔没动：没什么可存", "Make a change before saving");
+      case "stored": return `${r.born ? "存进图库了" : uiText("存好了", "Saved")}：${r.name}${r.pushed ? "，传上去了" : `，在这台设备的图库里，还没传上去${r.why && r.why !== "not-attempted" ? `（${r.why}）` : ""}`}`;
       case "tookCloud": return `${r.name}：换成了云端的那一版（这台的那一份在图库的备份箱里）`;
-      case "written": return `存好了：${r.name}${unwritten.length ? `；有 ${unwritten.length} 处没写进去：那一格里是版本不对拒读的内容，原样留着（${unwritten.slice(0, 2).join("；")}${unwritten.length > 2 ? "……" : ""}）` : ""}`;
-      case "downloaded": return `存成了 ${r.name}（下载或者分享出去的那一份）`;
+      case "written": return (englishUI ? `Saved: ${r.name}${unwritten.length ? `；有 ${unwritten.length} 处没写进去：那一格里是版本不对拒读的内容，原样留着（${unwritten.slice(0, 2).join("；")}${unwritten.length > 2 ? "……" : ""}）` : ""}` : `存好了：${r.name}${unwritten.length ? `；有 ${unwritten.length} 处没写进去：那一格里是版本不对拒读的内容，原样留着（${unwritten.slice(0, 2).join("；")}${unwritten.length > 2 ? "……" : ""}）` : ""}`);
+      case "downloaded": return englishUI ? `Saved a copy of ${r.name}` : `存成了 ${r.name}（下载或者分享出去的那一份）`;
       case "locked": return "锁着，没存：一个字节都没写。点「接着改」之后才存得回这个文件；导出一份副本随时可以";
       case "declined": return "没存：文件在外面被改过，没有覆盖";
-      case "cancelled": return "没存";
+      case "cancelled": return uiText("没存", "Not saved");
     }
   };
 
@@ -740,9 +749,9 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     },
     start() { if (cur) throw new Error("document-lifecycle: already started"); installFresh(null); },
     async newDocument() {
-      await exclusive("新建", async () => {
+      await exclusive(uiText("新建", "New"), async () => {
         if (!(await home.leave("新建一份文档"))) return;
-        installFresh("新的文档");
+        installFresh(uiText("新的文档", "New project"));
       });
     },
     async open() {
@@ -751,12 +760,12 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
       if (busy) { say("打开：上一件事还没做完"); return null; }
       let p: Picked | null;
       try { p = await d.file.pickOpen(); }
-      catch (e) { say(`打开没做成：${messageOf(e)}`); report("打开", e); return null; }
-      return p ? exclusive("打开", () => openBytes(p!)) : { k: "cancelled" as const };
+      catch (e) { say((englishUI ? `Could not open: ${messageOf(e)}` : `打开没做成：${messageOf(e)}`)); report(uiText("打开", "Open"), e); return null; }
+      return p ? exclusive(uiText("打开", "Open"), () => openBytes(p!)) : { k: "cancelled" as const };
     },
-    openPicked: (p) => exclusive("打开", () => openBytes(p)),
-    save: () => exclusive<SaveOutcome | null>("保存", async () => {
-      if (need().document.gestureOpen) { say("手上的这一步做完再存"); return null; }
+    openPicked: (p) => exclusive(uiText("打开", "Open"), () => openBytes(p)),
+    save: () => exclusive<SaveOutcome | null>(uiText("保存", "Save"), async () => {
+      if (need().document.gestureOpen) { say(uiText("手上的这一步做完再存", "Finish the current step before saving")); return null; }
       if (sealed && home.home.kind === "none" && lib?.attached()) { say(SEALED_NOT_INTO_GALLERY); return null; }
       if (home.home.kind === "library" && sealed && seal && !seal.has(home.home.identifier) && !(await seal.ensure())) { say("没存：这一份是加密的，没有口令（不写明文）"); return null; }
       const r = await home.save();
@@ -766,12 +775,12 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     gallery() { if (!lib) { say("这一页没有图库"); return; } lib.show(); },
     intoGallery: () => exclusive<SaveOutcome | null>("存进图库", async () => {
       if (!lib || !lib.attached()) { say("还没有图库：先在图库页登录网盘，或者选一个本地文件夹当图库"); lib?.show(); return null; }
-      if (need().document.gestureOpen) { say("手上的这一步做完再存"); return null; }
+      if (need().document.gestureOpen) { say(uiText("手上的这一步做完再存", "Finish the current step before saving")); return null; }
       if (home.home.kind === "library") { say("这一份已经在图库里"); return null; }
       if (sealed) { say(SEALED_NOT_INTO_GALLERY); return null; }
       return afterStore(await home.intoLibrary(lib.folder()));
     }),
-    openFromLibrary: (identifier) => exclusive("打开", async () => {
+    openFromLibrary: (identifier) => exclusive(uiText("打开", "Open"), async () => {
       if (!lib) { say("这一页没有图库"); return { k: "cancelled" as const }; }
       const fileName = lib.stemOf(identifier) + d.suffix;
       if (!(await home.leave(`打开「${fileName}」`))) return { k: "cancelled" as const };
@@ -868,7 +877,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
       });
     },
     async lockUp() {
-      await exclusive("锁上", async () => {
+      await exclusive(uiText("锁上", "Lock"), async () => {
         if (lock.state() !== "unlocked") { say(lock.state() === "locked" ? "已经锁着" : "还没有家的文档不归修改锁管：先存成一个文件"); return; }
         if (need().document.gestureOpen) { say("手上的这一步做完再锁"); return; }
         if (unsaved()) {   // 锁上之前先存好：存成了才锁
@@ -979,15 +988,15 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
         } finally { anyCarried = f.carried().length > 0; bump(); }
       });
     },
-    async exportCopy() { await exclusive("导出一份副本", async () => { await exportInner(); }); },
+    async exportCopy() { await exclusive(uiText("导出一份副本", "Export a copy"), async () => { await exportInner(); }); },
     async rename(name) {
-      await exclusive("改名", async () => {
+      await exclusive(uiText("改名", "Rename"), async () => {
         if (home.home.kind === "file") { say(`硬盘上的文件在这里改不了名字，去文件管理器里改：${home.fileName()}`); return; }
         const inLibrary = home.home.kind === "library";
         const raw = name !== undefined ? name : await d.ask.rename(bare(home.fileName()));
         if (raw === null) return;
         const r = await home.rename(raw);
-        say(r.k === "renamed" ? (inLibrary ? `改名了：${r.name}${d.suffix}${r.oldKept ? "；云端旧名字的那一份留着没动" : ""}` : `下次存的名字：${r.name}${d.suffix}`)
+        say(r.k === "renamed" ? (inLibrary ? `改名了：${r.name}${d.suffix}${r.oldKept ? "；云端旧名字的那一份留着没动" : ""}` : (englishUI ? `Next save: ${r.name}${d.suffix}` : `下次存的名字：${r.name}${d.suffix}`))
           : r.k === "taken" ? "没改名：图库里已经有这个名字" : r.k === "cancelled" ? "没改名" : "名字没变");
       });
     },
@@ -997,7 +1006,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     async recover(l) {
       const s = shadow;
       if (!s) return null;
-      const r = await exclusive<OpenOutcome>("恢复", async () => {
+      const r = await exclusive<OpenOutcome>(uiText("恢复", "Restore"), async () => {
         const bytes = await s.take(l);
         if (!bytes) { say(`没恢复 ${l.name}：留着的那一份不在了（别的窗口恢复了，或者丢掉了）`); return { k: "cancelled" }; }
         let out: OpenOutcome;

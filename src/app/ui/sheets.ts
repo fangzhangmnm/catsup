@@ -2,6 +2,7 @@
 // 形状照抄 JRB src/sheets.ts（2026-09-19，源自 WXHW/WeebPaint）；纯 DOM，自持元素引用。created 2026-09-20 by Claude Fable 5.1
 // busy/sheet 互斥护栏（WeebPaint 2026-06-12 死锁修复）：busy 遮罩盖住输入框 → await 永不 resolve → 交互 sheet 在 busy 中响亮 throw。
 
+import { uiText } from "../../controller/ui-language.ts";
 import { createGateStack, type GateHandle, type GateView } from "./gate-stack.ts";
 import { inputGate } from "../../user-space/input-abstraction/index.ts";
 
@@ -108,7 +109,7 @@ function _reset(): void {
   g.error().hidden = true; g.error().textContent = "";
   g.choices().hidden = true; g.choices().innerHTML = "";
   g.confirm().hidden = false; g.confirm().classList.remove("danger"); g.cancel().hidden = false;
-  g.confirm().textContent = "确定"; g.cancel().textContent = "取消";
+  g.confirm().textContent = uiText("确定", "OK"); g.cancel().textContent = uiText("取消", "Cancel");
 }
 let _inited = false;
 export function initSheets(): void {

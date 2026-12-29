@@ -13,6 +13,7 @@
 //   · 排在哪一栏、什么图标 = 中心表 context-menu.ts。
 // 交不交一项 = 这一刻能不能做（user 12-02「灰色的可以不要」）。项在弹出之前建好，弹出之前可能先跑一步「只选点中的那一个」（ContextPopup.first），
 //   所以这里照「弹出之后选着的是哪几个」判交不交；真跑的时候从文档现读 Selection。
+import { uiText } from "../../controller/ui-language.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { AssetDoc } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
@@ -44,14 +45,14 @@ export type ElementPoints = TransformElements["points"];
  *  给的是新定义的 GUID，要铸的 GUID 它自己铸（一格菜单项建好时叫一次，马后炮重跑用同一份）。写什么由总接线递（src/app/new-object-template.ts），这里不认识。 */
 export interface NewChildType { readonly geometryType: string; readonly label: string; readonly icon?: string; readonly seed?: (asset: Guid) => readonly ApiCall[] }
 /** 空物体：没有几何、只挂孩子（几何类型 empty，元婴的名单里就有）。 */
-export const EMPTY_CHILD: NewChildType = Object.freeze({ geometryType: "empty", label: "空物体", icon: "axes" });
+export const EMPTY_CHILD: NewChildType = Object.freeze({ geometryType: "empty", label: uiText("空物体", "Empty"), icon: "axes" });
 
 type Origin = "part" | "bottom" | "center" | "layer";
 const ORIGIN_VALUES: Record<Origin, { label: string; icon: string }> = {
-  part: { label: "孩子的原点和轴", icon: "pivot-object" },
-  bottom: { label: "底面中间", icon: "pivot-bottom" },
-  center: { label: "中间", icon: "pivot-center" },
-  layer: { label: "这一层的原点和轴", icon: "axes" },
+  part: { label: uiText("孩子的原点和轴", "Child origin and axes"), icon: "pivot-object" },
+  bottom: { label: uiText("底面中间", "Bottom center"), icon: "pivot-bottom" },
+  center: { label: uiText("中间", "Center"), icon: "pivot-center" },
+  layer: { label: uiText("这一层的原点和轴", "Local origin and axes"), icon: "axes" },
 };
 
 /** 一个部件现在用的那一块摆放读出来（它自己的覆盖，没有 = 它摆的那个定义自己的）；读不懂 = null。 */
@@ -150,7 +151,7 @@ const KEY = { make: keyTextOf("component.make"), explode: keyTextOf("component.e
 /** 键表认出的层次编辑的键（2026-12-06，Claude Opus 5.5；user 12-06「G、Ctrl+G、Ctrl+Shift+G、Ctrl+J 四个键……改成调用做成组件、炸开、合并进这个」）：
  *  交回和右键「层次编辑」那一栏同一份的项（一项）；做不了 = 一项 disabled、hint 写为什么（交互的动作门照它说「做不了」）；不是这几个动作 = null。
  *  和右键不一样的只有一处：键没有「弹之前先只选点中的那一个」，照现在的选区判；合并进这个的「这个」= 光标下的那一份（老程序 Ctrl+J 的 mergeUnderCursor）。 */
-export const HIERARCHY_KEYS = { "component.make": "做成组件", "component.explode": "炸开", "component.mergeInto": "合并进这个", "component.separate": "分离成同级" } as const;
+export const HIERARCHY_KEYS = { "component.make": uiText("做成组件", "Make component"), "component.explode": uiText("炸开", "Explode"), "component.mergeInto": uiText("合并进这个", "Merge into this"), "component.separate": uiText("分离成同级", "Separate as sibling") } as const;
 type HierarchyKey = keyof typeof HIERARCHY_KEYS;
 const isHierarchyKey = (a: string): a is HierarchyKey => Object.prototype.hasOwnProperty.call(HIERARCHY_KEYS, a);
 export function hierarchyKeyItems(ctx: ToolCtx, at: PointerSample | null, action: string, elementPoints: ElementPoints): SelectionWindowItem[] | null {
@@ -186,7 +187,7 @@ function newChildItem(ctx: ToolCtx, owner: Guid, types: readonly NewChildType[],
       },
     };
   });
-  return { id: "newChild", label: "新建子物体", children };
+  return { id: "newChild", label: uiText("新建子物体", "New child"), children };
 }
 
 /** 这一层现在选着点、边、面没有。 */
@@ -229,7 +230,7 @@ const paintOptions = (images: readonly string[], layers: PaintLayersHow): { read
 function layersDialog(label: string, differing: readonly string[], callsOf: (layers: PaintLayersHow) => readonly ApiCall[]): LastStepEdit {
   const names = differing.slice(0, 3).map((n) => `「${n}」`).join("") + (differing.length > 3 ? `等 ${differing.length} 层` : "");
   return { title: `${label}：图层${names}两边的混合模式、不透明度或剪贴蒙版不一样，照留下的那一边的设置合并？`,
-    fields: [{ key: "layers", def: { kind: "enum", label: "图层", values: PAINT_LAYERS_VALUES, def: "by_name", scope: "session" } }], values: { layers: "by_name" },
+    fields: [{ key: "layers", def: { kind: "enum", label: uiText("图层", "Layers"), values: PAINT_LAYERS_VALUES, def: "by_name", scope: "session" } }], values: { layers: "by_name" },
     changed: (v) => callsOf(v.layers === "all_new" ? "all_new" : "by_name") };
 }
 
@@ -247,7 +248,7 @@ function originLastStepEdit(title: string, label: string, choices: Partial<Recor
  *  默认摆在哪（2026-12-11 改，user：「都默认不动原点，安全」）：选着点、边、面 = 这一层的原点和轴（新物体的坐标和原来的一样，镜像面、修改器的参数照旧对得上；
  *  以前是底面中间，再加一次镜像会切在那块几何中间）；只选着部件 = 照旧（一个 = 孩子的原点和轴，几个 = 底面中间）。选着点、边、面时修改器跟着抄过去。 */
 function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, one: boolean, elementPoints: ElementPoints): SelectionWindowItem {
-  const label = one ? "创建父物体" : "做成组件";
+  const label = one ? uiText("创建父物体", "Create parent") : uiText("做成组件", "Make component");
   const asset = crypto.randomUUID(), part = crypto.randomUUID(), lp = [...ctx.layerPath];
   let ran: { choices: Partial<Record<Origin, PlacementArg>>; origin: Origin; arrival: Json | undefined } | null = null;
   const callsOf = (t: PlacementArg): readonly ApiCall[] => {
@@ -276,14 +277,14 @@ function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, one: boolean, 
  *  选着东西时点空处出的是上面那一项（收选着的）。没有量，不出马后炮；不写键（G 要先选着东西）。做完之后人站在新的根这一层，视图不用写。 */
 function rootParentItem(scene: Guid): SelectionWindowItem {
   const asset = crypto.randomUUID(), part = crypto.randomUUID();
-  return { id: "createParent", label: "创建父物体", calls: () => [{ name: "selection.create_parent", args: { scene, active_path: [], new_asset: asset, new_part: part } }] };
+  return { id: "createParent", label: uiText("创建父物体", "Create parent"), calls: () => [{ name: "selection.create_parent", args: { scene, active_path: [], new_asset: asset, new_part: part } }] };
 }
 
 /** 顶替父物体（顶替父物体工单第 1 刀，2026-12-17 Claude Opus 5.5）：选着的那一个部件和这一层的定义换位置，这一层变成它的孩子；这一层是场景的根也行（它成了新的根）。
  *  没有量，不出马后炮。做完之后人站在外面一层（不是根时）或者新的根这一层：现在在哪一层照 active-path.ts 的读法自己跟上，这里不写视图。 */
 function replaceParentItem(ctx: ToolCtx, scene: Guid): SelectionWindowItem {
   const lp = [...ctx.layerPath], fresh = crypto.randomUUID();
-  return { id: "replaceParent", label: "顶替父物体", calls: () => [{ name: "selection.replace_parent", args: { scene, active_path: lp, ...(lp.length ? {} : { new_part: fresh }) } }] };
+  return { id: "replaceParent", label: uiText("顶替父物体", "Replace parent"), calls: () => [{ name: "selection.replace_parent", args: { scene, active_path: lp, ...(lp.length ? {} : { new_part: fresh }) } }] };
 }
 
 /** 分离成同级（2026-12-07 Claude Fable 5.2；user：「separate to sibling object」「就是做组件，但是放在同层次而不是儿子」；Blender 编辑模式的 P = Separate）：
@@ -300,7 +301,7 @@ function separateSiblingItem(ctx: ToolCtx, scene: Guid, elementPoints: ElementPo
     const at = originBy(ran.points, 2, h, v), moved = at.some((x) => x !== 0);
     return [{ name: "selection.create_parent", args: { ...ran.base, ...(moved ? { placement: { position: at } } : {}) } }];
   };
-  return { id: "separateSibling", label: "分离成同级", ...(KEY.separate ? { hint: KEY.separate } : {}), calls: () => {
+  return { id: "separateSibling", label: uiText("分离成同级", "Separate as sibling"), ...(KEY.separate ? { hint: KEY.separate } : {}), calls: () => {
     const sel = selectionAt(ctx.reader, scene, lp), up = selectionAt(ctx.reader, scene, dest);
     if (!sel || !up || !anyElements(sel)) return [];
     const L = partsOf(ctx.reader, up.owner);
@@ -313,7 +314,7 @@ function separateSiblingItem(ctx: ToolCtx, scene: Guid, elementPoints: ElementPo
   },
   lastStepEdit: (): LastStepEdit | null => {
     if (!ran || !ran.points.length) return null;
-    return { title: "分离成同级", fields: [{ key: "origin_h", def: originHorizontalOption("keep", "跟原来的物体") }, { key: "origin_v", def: originVerticalOption("keep", "跟原来的物体") }],
+    return { title: uiText("分离成同级", "Separate as sibling"), fields: [{ key: "origin_h", def: originHorizontalOption("keep", "跟原来的物体") }, { key: "origin_v", def: originVerticalOption("keep", "跟原来的物体") }],
       values: { origin_h: "keep", origin_v: "keep" }, changed: (v) => callsOf(asOriginHorizontal(v.origin_h), asOriginVertical(v.origin_v)) };
   } };
 }
@@ -340,7 +341,7 @@ function explodeItem(ctx: ToolCtx, scene: Guid, owner: Guid): SelectionWindowIte
     const paint = paintArrival(ctx, pairs);
     return { r: { args: { scene, active_path: lp, new_parts: ids(out), new_child_assets: ids(parts.length), new_child_parts: ids(parts.length) }, images: ids(paint.images), painted: paint.painted }, differing: paint.differing };
   };
-  return { id: "explode", label: "炸开", ...(KEY.explode ? { hint: KEY.explode } : {}), calls: () => {
+  return { id: "explode", label: uiText("炸开", "Explode"), ...(KEY.explode ? { hint: KEY.explode } : {}), calls: () => {
     const p = prepare();
     if (!p) return [];
     ran = p.r;
@@ -351,10 +352,10 @@ function explodeItem(ctx: ToolCtx, scene: Guid, owner: Guid): SelectionWindowIte
     const p = prepare();
     if (!p || !p.differing.length) return null;
     const r = p.r;
-    return layersDialog("炸开", p.differing, (layers) => callsOf(r, null, layers));
+    return layersDialog(uiText("炸开", "Explode"), p.differing, (layers) => callsOf(r, null, layers));
   },
   // 马后炮：自动焊接（共用的那一份 auto-weld.ts；焊在 part.explode 里）；两边都画过 = 多一格图层怎么配
-  lastStepEdit: (): LastStepEdit | null => { const r = ran; return r ? autoWeldLastStepEdit("炸开", (weld, layers) => callsOf(r, weld, layers), r.painted ? "by_name" : undefined) : null; } };
+  lastStepEdit: (): LastStepEdit | null => { const r = ran; return r ? autoWeldLastStepEdit(uiText("炸开", "Explode"), (weld, layers) => callsOf(r, weld, layers), r.painted ? "by_name" : undefined) : null; } };
 }
 
 /** 合并进这个（「把其余的合并进这个」，照老程序：右键点的那个留下）：这一层选着的别的部件合并进 into 这一份摆的定义（part.join），做完只选着 into。
@@ -382,7 +383,7 @@ function mergeIntoItem(ctx: ToolCtx, scene: Guid, owner: Guid, into: string): Se
     const paint = paintArrival(ctx, pairs);
     return { r: { args: { owner, into, parts: rest, new_parts: ids(out), new_child_assets: ids(rest.length), new_child_parts: ids(rest.length) }, images: ids(paint.images), painted: paint.painted }, differing: paint.differing };
   };
-  return { id: "mergeInto", label: "合并进这个", ...(KEY.mergeInto ? { hint: KEY.mergeInto } : {}), calls: () => {
+  return { id: "mergeInto", label: uiText("合并进这个", "Merge into this"), ...(KEY.mergeInto ? { hint: KEY.mergeInto } : {}), calls: () => {
     const p = prepare();
     if (!p) return [];
     ran = p.r;
@@ -393,10 +394,10 @@ function mergeIntoItem(ctx: ToolCtx, scene: Guid, owner: Guid, into: string): Se
     const p = prepare();
     if (!p || !p.differing.length) return null;
     const r = p.r;
-    return layersDialog("合并进这个", p.differing, (layers) => callsOf(r, null, layers));
+    return layersDialog(uiText("合并进这个", "Merge into this"), p.differing, (layers) => callsOf(r, null, layers));
   },
   // 马后炮：自动焊接（2026-12-07；和炸开同一份 auto-weld.ts）——并进来的几何焊到留下的那一份的几何上；两边都画过 = 多一格图层怎么配
-  lastStepEdit: (): LastStepEdit | null => { const r = ran; return r ? autoWeldLastStepEdit("合并进这个", (weld, layers) => callsOf(r, weld, layers), r.painted ? "by_name" : undefined) : null; } };
+  lastStepEdit: (): LastStepEdit | null => { const r = ran; return r ? autoWeldLastStepEdit(uiText("合并进这个", "Merge into this"), (weld, layers) => callsOf(r, weld, layers), r.painted ? "by_name" : undefined) : null; } };
 }
 
 /** 做成唯一：选着的部件摆的那个定义抄一份新的，这几个部件改摆新的那一份。 */
@@ -404,7 +405,7 @@ function makeUniqueItem(ctx: ToolCtx, owner: Guid): SelectionWindowItem {
   const lp = [...ctx.layerPath];
   // 新的 GUID 在建这一项时铸好（定义自己的、它归属的每样东西各一个；绘制工单第 9 刀），calls 问几次交的都是同一批
   let minted: ReturnType<typeof makeUniqueCall> | null = null;
-  return { id: "makeUnique", label: "做成唯一", calls: () => {
+  return { id: "makeUnique", label: uiText("做成唯一", "Make unique"), calls: () => {
     const parts = selectionAt(ctx.reader, ctx.sceneGuid, lp)?.parts ?? [];
     const asset = parts.length ? sharedAsset(ctx, owner, parts) : null;
     if (asset === null) return [];
@@ -417,9 +418,9 @@ function makeUniqueItem(ctx: ToolCtx, owner: Guid): SelectionWindowItem {
 // user 10-26：「我建议是原点挪几何，因为是低频commitment」；10-28：「右键 设置原点到选择中心好了」；11-30：「点名需要底面中心」。
 type OriginTo = "selection" | "center" | "bottom";
 const ORIGIN_TO: Record<OriginTo, { label: string; icon: string }> = {
-  selection: { label: "选区中间", icon: "pivot-object" },
-  center: { label: "中间", icon: "pivot-center" },
-  bottom: { label: "底面中间", icon: "pivot-bottom" },
+  selection: { label: uiText("选区中间", "Selection center"), icon: "pivot-object" },
+  center: { label: uiText("中间", "Center"), icon: "pivot-center" },
+  bottom: { label: uiText("底面中间", "Bottom center"), icon: "pivot-bottom" },
 };
 type Box = { lo: number[]; hi: number[] };
 const boxOf = (pts: readonly (readonly number[])[]): Box | null => {
@@ -470,12 +471,12 @@ function originMenuItem(ctx: ToolCtx, scene: Guid, who: { readonly owner: Guid; 
   }
   const own0 = (ctx.reader.find(asset, []) as AssetDoc | undefined)?.[TRANSFORM], block = placementValue(it.override, own0), t = block === undefined ? {} : parseTransform(block);
   if (t) {
-    if (t.rotation && t.rotation.angle !== 0) children.push({ id: "origin.alignAxes", label: "轴对齐", icon: "orient-world", calls: () => [{ name: "part.align_axes", args: { owner: who.owner, part: who.part } }] });
-    if (t.position && t.position.some((x) => x !== 0)) children.push({ id: "origin.reset", label: "原点复位", icon: "origin-reset", calls: () => [{ name: "part.reset_origin", args: { owner: who.owner, part: who.part } }] });
-    if (t.scale && t.scale.some((x) => x !== 1)) children.push({ id: "origin.applyScale", label: "应用缩放", icon: "scale-uniform", calls: () => [{ name: "part.apply_scale", args: { owner: who.owner, part: who.part } }] });
+    if (t.rotation && t.rotation.angle !== 0) children.push({ id: "origin.alignAxes", label: uiText("轴对齐", "Align axes"), icon: "orient-world", calls: () => [{ name: "part.align_axes", args: { owner: who.owner, part: who.part } }] });
+    if (t.position && t.position.some((x) => x !== 0)) children.push({ id: "origin.reset", label: uiText("原点复位", "Reset origin"), icon: "origin-reset", calls: () => [{ name: "part.reset_origin", args: { owner: who.owner, part: who.part } }] });
+    if (t.scale && t.scale.some((x) => x !== 1)) children.push({ id: "origin.applyScale", label: uiText("应用缩放", "Apply scale"), icon: "scale-uniform", calls: () => [{ name: "part.apply_scale", args: { owner: who.owner, part: who.part } }] });
   }
-  children.push({ id: "origin.tool", label: "用把手调…", icon: "pivot-object", action: "tool:origin" });
-  return { id: "origin", label: "原点", children };
+  children.push({ id: "origin.tool", label: uiText("用把手调…", "Adjust with gizmo…"), icon: "pivot-object", action: "tool:origin" });
+  return { id: "origin", label: uiText("原点", "Origin"), children };
 }
 
 // ---- 修改器的最小的入口（修改器工单第 2 刀，2026-12-07 Claude Fable 5.2）----
@@ -506,7 +507,7 @@ function shadingItem(asset: Guid, slot: ModifierSlot | undefined): SelectionWind
         changed: (v) => (typeof v.angle === "number" && Number.isFinite(v.angle) && v.angle >= 0 && v.angle <= 180 ? callsOf(v.angle) : null) } : null),
     };
   });
-  return { id: "shading", label: "着色", children };
+  return { id: "shading", label: uiText("着色", "Shading"), children };
 }
 /** 只选着一个部件 = 它摆的那个定义；别的 = null。 */
 function onePartAsset(ctx: ToolCtx, owner: Guid, parts: readonly string[]): Guid | null {
@@ -540,12 +541,12 @@ function modifierItems(ctx: ToolCtx, asset: Guid | null, clicked: Pt3 | null): S
     const callsOf = (axis: string, keep: "positive" | "negative", clear: boolean): readonly ApiCall[] => addModifierCalls(asset, "mirror", guid, { axis }, keep, clear);
     let ran = false;
     out.push({
-      id: "addMirror", label: "加对称",
+      id: "addMirror", label: uiText("加对称", "Add mirror"),
       calls: () => { ran = true; return callsOf(first, sideOf(first), true); },
       lastStepEdit: (): LastStepEdit | null => {
         if (!ran) return null;
         const def: EnumOption = { ...MIRROR_AXIS, def: first }, keepDef: EnumOption = { ...(MIRROR_KEEP as EnumOption), def: sideOf(first) };
-        return { title: "加对称", fields: [{ key: "axis", def }, { key: "keep", def: keepDef }, { key: "clear", def: MIRROR_CLEAR as BoolOption }], values: { axis: first, keep: sideOf(first), clear: true },
+        return { title: uiText("加对称", "Add mirror"), fields: [{ key: "axis", def }, { key: "keep", def: keepDef }, { key: "clear", def: MIRROR_CLEAR as BoolOption }], values: { axis: first, keep: sideOf(first), clear: true },
           changed: (v) => (MIRROR_AXIS.values.some((a) => a.id === String(v.axis)) && (v.keep === "positive" || v.keep === "negative") && typeof v.clear === "boolean" ? callsOf(String(v.axis), v.keep, v.clear) : null) };
       },
     });
@@ -556,11 +557,11 @@ function modifierItems(ctx: ToolCtx, asset: Guid | null, clicked: Pt3 | null): S
     const callsOf = (levels: number): readonly ApiCall[] => addModifierCalls(asset, "subdivision", guid, { levels });
     let ran = false;
     out.push({
-      id: "addSubdivision", label: "加细分",
+      id: "addSubdivision", label: uiText("加细分", "Add subdivision"),
       calls: () => { ran = true; return callsOf(1); },
-      lastStepEdit: (): LastStepEdit | null => (ran ? { title: "加细分", fields: [{ key: "levels", def: SUBDIVISION_LEVELS }], values: { levels: 1 },
+      lastStepEdit: (): LastStepEdit | null => (ran ? { title: uiText("加细分", "Add subdivision"), fields: [{ key: "levels", def: SUBDIVISION_LEVELS }], values: { levels: 1 },
         changed: (v) => (typeof v.levels === "number" && Number.isInteger(v.levels) && v.levels >= 1 ? callsOf(v.levels) : null),
-        askFirst: (v) => subdivisionQuestion(ctx.reader, asset, "加细分", { levels: Number(v.levels) }) } : null),
+        askFirst: (v) => subdivisionQuestion(ctx.reader, asset, uiText("加细分", "Add subdivision"), { levels: Number(v.levels) }) } : null),
     });
   }
   if (eats("smooth_by_angle")) out.push(shadingItem(asset, slots.find((x) => "item" in x && x.item.type === "smooth_by_angle")));
@@ -568,8 +569,8 @@ function modifierItems(ctx: ToolCtx, asset: Guid | null, clicked: Pt3 | null): S
     const last = slots[slots.length - 1], guid = "item" in last ? last.item.guid : last.guid;
     // 应用：最后一个这一刻算的条目（= 清单里算的全部写进几何；工单第 5 刀）。没有算的 = 不出
     const runs = slots.filter((x) => MODIFIER_REGISTRY.standing(x, type).kind === "run"), lastRun = runs.length ? runs[runs.length - 1] : null;
-    if (lastRun && "item" in lastRun) out.push({ id: "applyModifier", label: "应用修改器", calls: () => [{ name: "modifier.apply", args: { asset, modifier: lastRun.item.guid } }] });
-    if (guid !== null) out.push({ id: "removeModifier", label: "拿掉修改器", calls: () => [{ name: "modifier.remove", args: { asset, modifier: guid } }] });
+    if (lastRun && "item" in lastRun) out.push({ id: "applyModifier", label: uiText("应用修改器", "Apply modifier"), calls: () => [{ name: "modifier.apply", args: { asset, modifier: lastRun.item.guid } }] });
+    if (guid !== null) out.push({ id: "removeModifier", label: uiText("拿掉修改器", "Remove modifier"), calls: () => [{ name: "modifier.remove", args: { asset, modifier: guid } }] });
   }
   return out;
 }

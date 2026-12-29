@@ -14,6 +14,7 @@
 //   同日（user「让工具条跟着这一下要做的事换：选了面就露插入的开关，选了边或点就露倒角的选项」）：倒角的设置在工具条上（配置表 offset 那一行的 bevel* 几格，
 //   选区没面有边 / 只有点时露），拖的时候照它倒，小窗从它起头；百分比量法时拖的距离按量宽那条边的长度换成百分之几，打数 = 百分数。
 //   · 落定后的提示：命令说的话照实说（跳过了几条 / 宽度被夹到多少 / 一样都没倒成）。
+import { englishUI, uiText } from "../../controller/ui-language.ts";
 import type { CommandComment } from "../../document-model/undo/index.ts";
 import type { ApiCall, ApiCommandMap } from "../../systems/api/index.ts";
 /** mesh.bevel_edges 的参数去掉点名的那一格（mesh.bevel_points 的参数是它的一部分）。 */
@@ -105,7 +106,7 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
   };
   /** Shift 微调（照 Blender 的 Fake shift-transform）：按下 Shift 那一刻的值，之后离它的变化 × 0.1；松开 = null。 */
   let shiftAt: number | null = null, cur = 0;
-  const what = kind === "edges" ? `${rows.length} 条边` : `${rows.length} 个点`, verb = kind === "edges" ? "倒角" : "倒点";
+  const what = kind === "edges" ? (englishUI ? `${rows.length} edges` : `${rows.length} 条边`) : (englishUI ? `${rows.length} vertices` : `${rows.length} 个点`), verb = kind === "edges" ? uiText("倒角", "Bevel") : "倒点";
   let width = 0, typed: number | null = null, last = at, done: number | null = null;
   let segKeep: number | null = null;   // 打了 /N、*N 之前的段数（份数删掉时回到它）
   /** 宽度以外的那些（Blender 调整面板的全套）：起头 = 工具条上设好的（配置表 offset 那一行的 bevel* 几格；user 11-28「选了边或点就露倒角的选项」），落定后的小窗里再改。 */
@@ -145,7 +146,7 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
   };
   return {
     label: verb,
-    keys: [{ keys: "往外拖", does: "倒得宽" }, { keys: "按住 Shift", does: "微调" }, { keys: "滚轮", does: "段数" }],
+    keys: [{ keys: "往外拖", does: "倒得宽" }, { keys: uiText("按住 Shift", "Hold Shift"), does: uiText("微调", "Fine control") }, { keys: "滚轮", does: uiText("段数", "Segments") }],
     frame: (c, s) => run(c, s),
     wheel(_c, n, mods) {
       if (mods.ctrl || mods.alt) return false;
@@ -170,7 +171,7 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
       const say: string[] = [];
       for (const k of comments) {
         const x = k as unknown as Record<string, unknown>;
-        if (x.code === "bevel.nothing") return `${verb}：选中的${kind === "edges" ? "边" : "点"}一样都没倒成（要两边都是面、四周围满一圈面；网格边上的不行）`;
+        if (x.code === "bevel.nothing") return `${verb}：选中的${kind === "edges" ? uiText("边", "Edge") : uiText("点", "Vertex")}一样都没倒成（要两边都是面、四周围满一圈面；网格边上的不行）`;
         if (x.code === "bevel.skipped") say.push(`${x.count} ${kind === "edges" ? "条边" : "个点"}没倒（网格边上 / 四周没围满面）`);
         if (x.code === "bevel.clamped") say.push(`宽度被限到 ${fmtLen(Number(x.width) * scale)}（再宽会穿过别的边）`);
         if (x.code === "bevel.badFaces") say.push(`${x.count} 张面建不成、跳过了（宽度太大，新点撞在一起）`);
@@ -183,21 +184,21 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
       const en = (label: string, values: readonly (readonly [string, string])[], def: string): OptionDef => ({ kind: "enum", label, values: values.map(([id, l]) => ({ id, label: l })), def, scope: S });
       const bo = (label: string, def: boolean): OptionDef => ({ kind: "bool", label, def, scope: S });
       const fields: { key: string; def: OptionDef }[] = [
-        { key: "width", def: { kind: "number", label: "宽", def: done, min: 0.0001, max: 10000, step: 0.001, quantity: { q: "length" }, scope: S } },
-        { key: "offset_type", def: en("量法", [["offset", "偏移"], ["width", "宽"], ["depth", "深"], ["percent", "百分比"], ["absolute", "沿边"]], "offset") },
-        { key: "percent", def: { kind: "number", label: "百分比", def: 10, min: 0, max: 100, step: 1, unit: "%", scope: S } },
-        { key: "segments", def: { kind: "number", label: "段数", def: 1, min: 1, max: BEVEL_SEGMENTS_MAX, step: 1, scope: S } },
-        { key: "profile", def: { kind: "number", label: "形状", def: 0.5, min: 0, max: 1, step: 0.05, scope: S } },
-        { key: "clamp_overlap", def: bo("夹住重叠", false) },
+        { key: "width", def: { kind: "number", label: uiText("宽", "Width"), def: done, min: 0.0001, max: 10000, step: 0.001, quantity: { q: "length" }, scope: S } },
+        { key: "offset_type", def: en(uiText("量法", "Measure"), [["offset", uiText("偏移", "Offset")], ["width", uiText("宽", "Width")], ["depth", uiText("深", "Depth")], ["percent", uiText("百分比", "Percent")], ["absolute", uiText("沿边", "Along edge")]], "offset") },
+        { key: "percent", def: { kind: "number", label: uiText("百分比", "Percent"), def: 10, min: 0, max: 100, step: 1, unit: "%", scope: S } },
+        { key: "segments", def: { kind: "number", label: uiText("段数", "Segments"), def: 1, min: 1, max: BEVEL_SEGMENTS_MAX, step: 1, scope: S } },
+        { key: "profile", def: { kind: "number", label: uiText("形状", "Shape"), def: 0.5, min: 0, max: 1, step: 0.05, scope: S } },
+        { key: "clamp_overlap", def: bo(uiText("夹住重叠", "Clamp overlap"), false) },
         ...(E ? [
-          { key: "loop_slide", def: bo("沿边滑", true) },
-          { key: "miter_outer", def: en("外斜接", [["sharp", "尖"], ["patch", "补块"], ["arc", "圆弧"]], "sharp") },
-          { key: "miter_inner", def: en("内斜接", [["sharp", "尖"], ["arc", "圆弧"]], "sharp") },
+          { key: "loop_slide", def: bo(uiText("沿边滑", "Edge slide"), true) },
+          { key: "miter_outer", def: en(uiText("外斜接", "Outer miter"), [["sharp", uiText("尖", "Sharp")], ["patch", uiText("补块", "Patch")], ["arc", uiText("圆弧", "Arc")]], "sharp") },
+          { key: "miter_inner", def: en(uiText("内斜接", "Inner miter"), [["sharp", uiText("尖", "Sharp")], ["arc", uiText("圆弧", "Arc")]], "sharp") },
           { key: "spread", def: { kind: "number", label: "内弧摊开", def: 0.1, min: 0, max: 10000, step: 0.01, quantity: { q: "length" }, scope: S } as OptionDef },
         ] : []),
-        { key: "vmesh_method", def: en("角上", [["adj", "网格填充"], ["cutoff", "截断"]], "adj") },
-        { key: "mark_seam", def: bo("标接缝", false) },
-        { key: "mark_sharp", def: bo("标硬边", false) },
+        { key: "vmesh_method", def: en("角上", [["adj", uiText("网格填充", "Grid fill")], ["cutoff", uiText("截断", "Cutoff")]], "adj") },
+        { key: "mark_seam", def: bo(uiText("标接缝", "Mark seam"), false) },
+        { key: "mark_sharp", def: bo(uiText("标硬边", "Mark sharp"), false) },
       ];
       const values: Record<string, string | number | boolean> = Object.fromEntries(fields.map((f) => [f.key, (extra as Readonly<Record<string, string | number | boolean | undefined>>)[f.key] ?? f.def.def]));
       values.width = done;
@@ -276,7 +277,7 @@ function splitGizmo(ctx: ToolCtx): HandleGizmo | null {
   for (const e of V.edgesOfPoint(pt)) { const [a, b] = V.edgePoints(e), d = unit(sub3(W(a === pt ? b : a), O)); if (d) dirs.push(d); }
   return dirs.length ? { origin: O, axes, dirs } : null;
 }
-const BEVEL_KEYS: ToolKeys = (() => { const h = [{ keys: "拖", does: "倒角它（选着的 = 倒选区）" }]; return { point: h, edge: h }; })();
+const BEVEL_KEYS: ToolKeys = (() => { const h = [{ keys: uiText("拖", "Drag"), does: "倒角它（选着的 = 倒选区）" }]; return { point: h, edge: h }; })();
 const kindOf = (sel: ToolCtx["selection"]): BevelKind => (sel.edge.length || sel.face.length ? "edges" : "points");
 export const BEVEL_TOOL: ToolClass = {
   id: "bevel",

@@ -14,6 +14,7 @@
 //   · 挤法（工具条，2026-11-29 Claude Opus 5.5 照 Blender 的 E 和 Alt+E 补）：挤出（E）/ 沿各自法向（mesh.extrude_region along，等厚 = Blender 收缩 / 膨胀的 Offset Even）/
 //     各自的面（mesh.extrude_faces）/ 流形（mesh.extrude_region dissolve_ortho，拖法同挤出）。后三样只在选了面时有分别；没有面 = 照挤出做、提示行说一句。
 //     沿各自法向、各自的面拖的是「沿法向走多远」，锁轴和手柄中心不管用（Blender 的收缩 / 膨胀也没有轴）。落定后的小窗多一个「翻法向」（Blender 的 Flip Normals）。
+import { englishUI, uiText } from "../../controller/ui-language.ts";
 import type { ApiCall } from "../../systems/api/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { selectedElements } from "../../../lib/editor-scene/index.ts";
@@ -42,7 +43,7 @@ type Motion = { readonly along: number } | { readonly off: Pt3 };
 
 /** 提示表（UX 表第 6 件；规矩照 start：按在选区外的东西上 = 挤它，没选区只认面）。归默认选择行为的那几格由底座拼。 */
 const EXTRUDE_KEYS: ToolKeys = {
-  face: [{ keys: "拖", does: "挤出它（选着的 = 挤出选区）" }], point: [{ keys: "拖", does: "有选区 = 挤它" }], edge: [{ keys: "拖", does: "有选区 = 挤它" }],
+  face: [{ keys: uiText("拖", "Drag"), does: uiText("挤出它（选着的 = 挤出选区）", "Extrude face or selection") }], point: [{ keys: uiText("拖", "Drag"), does: "有选区 = 挤它" }], edge: [{ keys: uiText("拖", "Drag"), does: "有选区 = 挤它" }],
 };
 export const EXTRUDE_TOOL: ToolClass = {
   id: "extrude",
@@ -103,7 +104,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const nW = len3(nSum) > 1e-9 ? normalize3(nSum) : null;
   const alongScale = nW ? 1 / (len3(lin(Minv, nW)) || 1) : len3(lin(M, { x: 0, y: 0, z: 1 })) || 1;   // 世界长度 / 本地长度（沿这个方向量）
 
-  const what = t.faces.length ? `${t.faces.length} 张面` : t.edges.length ? `${t.edges.length} 条边` : `${t.points.length} 个点`;
+  const what = t.faces.length ? (englishUI ? `${t.faces.length} ${t.faces.length === 1 ? "face" : "faces"}` : `${t.faces.length} 张面`) : t.edges.length ? (englishUI ? `${t.edges.length} ${t.edges.length === 1 ? "edge" : "edges"}` : `${t.edges.length} 条边`) : (englishUI ? `${t.points.length} ${t.points.length === 1 ? "vertex" : "vertices"}` : `${t.points.length} 个点`);
   const opt = ctx.config.options, askMode = String(opt.extrudeMode ?? "region");
   const mode = t.faces.length || askMode === "region" || askMode === "manifold" ? askMode : "region";   // 沿各自法向 / 各自的面 只对面
   const modeNote = mode !== askMode ? "（没选面，照挤出做）" : "";
@@ -155,8 +156,9 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     return [...adopt, { name: "mesh.extrude_region", args: { asset: layer, ...geom, ...how, ...extra, ...st } }];
   };
   const say = (c: ToolCtx, s: PointerSample, m: Motion): void => {
-    const how = mode === "normals" ? `沿各自法向${even ? "、等厚" : ""}` : mode === "individual" ? "各自的面，沿各自法向" : c.grip ? `手柄：${c.grip.say}` : t.faces.length ? "沿法向拖" : "屏幕平面随手拖";
-    c.hint(`${mode === "manifold" ? "流形挤出" : "挤出"} ${what}${modeNote} ${fmtLen(amountOf(m))}${repeatSay(rep, "节")}（${how}）${c.snaps(s) ? "" : "；吸附关着（右上角的钮）"}`);
+    const how = mode === "normals" ? `沿各自法向${even ? "、等厚" : ""}` : mode === "individual" ? "各自的面，沿各自法向" : c.grip ? `手柄：${c.grip.say}` : t.faces.length ? uiText("沿法向拖", "Along normal") : "屏幕平面随手拖";
+    if (englishUI) c.hint(`Extrude ${what} · ${fmtLen(amountOf(m))} · ${mode === "normals" || mode === "individual" ? "Individual normals" : c.grip ? "Handle" : t.faces.length ? "Along normal" : "Free"}${c.snaps(s) ? "" : " · Snapping off"}`);
+    else c.hint(`${mode === "manifold" ? uiText("流形挤出", "Extrude manifold") : uiText("挤出", "Extrude")} ${what}${modeNote} ${fmtLen(amountOf(m))}${repeatSay(rep, "节")}（${how}）${c.snaps(s) ? "" : "；吸附关着（右上角的钮）"}`);
   };
   const run = (c: ToolCtx, s: PointerSample, typed: number | null): readonly ApiCall[] | null => {
     last = s;
@@ -165,8 +167,8 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     return amountOf(m) > 1e-9 ? callsFor(m) : null;   // 挤出 0 = 不动数据（叠在一起的面）；要原地留下用右键
   };
   return {
-    label: "挤出",
-    keys: [{ keys: "按住 Shift", does: "微调" }, { keys: "右键", does: "原地留下（接着按 G 挪开）" }],
+    label: uiText("挤出", "Extrude"),
+    keys: [{ keys: uiText("按住 Shift", "Hold Shift"), does: uiText("微调", "Fine control") }, { keys: uiText("右键", "Right click"), does: uiText("原地留下（接着按 G 挪开）", "Extrude in place (G to move)") }],
     frame: (c, s) => { rep = null; return run(c, s, null); },
     typedRepeats: true,   // 认「量 /N」「量 *N」（提示行照这一项说）
     typed(c, text, s) {
@@ -179,13 +181,15 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
       return run(c, s, v);
     },
     secondary() { done = { off: { x: 0, y: 0, z: 0 } }; rep = null; return callsFor(done); },   // 右键 = 原地留下（Blender E 然后右键）
-    settled() { return done && amountOf(done) <= 1e-9 ? `原地挤出了 ${what}（叠在原来的位置上，新长出来的在选区里）：按 G 挪开` : `挤出了 ${what}${repeatSay(rep, "节")}`; },
+    settled() {
+      if (englishUI) return done && amountOf(done) <= 1e-9 ? `Extruded ${what} in place. Press G to move.` : `Extruded ${what}`;
+      return done && amountOf(done) <= 1e-9 ? `原地挤出了 ${what}（叠在原来的位置上，新长出来的在选区里）：按 G 挪开` : `挤出了 ${what}${repeatSay(rep, "节")}`; },
     lastStepEdit(): LastStepEdit | null {
       if (!done || amountOf(done) <= 1e-9) return null;
       const d = done, r0 = rep, len = (label: string, def: number): OptionDef => ({ kind: "number", label, def, min: -10000, max: 10000, step: 0.001, quantity: { q: "length" }, scope: "session" });
       const bool = (label: string, def: boolean): OptionDef => ({ kind: "bool", label, def, scope: "session" });
-      const title = mode === "individual" ? "挤出各自的面" : mode === "normals" ? "沿各自法向挤出" : mode === "manifold" ? "流形挤出" : "挤出";
-      const flags = mode === "individual" ? [] : [{ key: "normal_flip", def: bool("翻法向", flipN) }, ...(mode === "normals" ? [{ key: "even", def: bool("等厚", even) }] : [])];
+      const title = mode === "individual" ? uiText("挤出各自的面", "Extrude individual faces") : mode === "normals" ? uiText("沿各自法向挤出", "Extrude along normals") : mode === "manifold" ? uiText("流形挤出", "Extrude manifold") : uiText("挤出", "Extrude");
+      const flags = mode === "individual" ? [] : [{ key: "normal_flip", def: bool("翻法向", flipN) }, ...(mode === "normals" ? [{ key: "even", def: bool(uiText("等厚", "Even thickness"), even) }] : [])];
       const setFlags = (v: Readonly<Record<string, OptionValue>>): void => { if (mode !== "individual") flipN = v.normal_flip === true; if (mode === "normals") even = v.even === true; };
       const flagValues = mode === "individual" ? {} : { normal_flip: flipN, ...(mode === "normals" ? { even } : {}) };
       // 节数（UX 表第 44 件）：量那几格照打的时候的意思（/ = 一共，* = 每节；没打份数 = 每节）；改节数 = 照同一个意思重挤

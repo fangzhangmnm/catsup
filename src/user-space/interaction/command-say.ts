@@ -1,11 +1,12 @@
 // src/user-space/interaction/command-say.ts —— 命令说的话 → 提示行的一句话。全仓只有这一张对照表（UX 表第 33 件）。
 // created 2026-12-01 by Claude Fable 5.2。原来有三份：src/app/context-popup.ts 的 sayAfter、src/app/key-actions.ts 各个动作里、src/app/boot.ts 的扩缩选。
 // 规矩（UX 表第 5 件）：命令说了「没做成 / 什么都没变」，照实说，不报菜单名装作做成了。认不出的代号原样带上。
+import { uiText } from "../../controller/ui-language.ts";
 import { paintFollowedText, withoutPaintFollowed } from "../tools/paint-followed.ts";
 /** 命令说的一句话：代号 + 这个代号自己带的几栏（need、kind……）。 */
 export interface Said { readonly code: string }
 
-const KIND_TEXT: Readonly<Record<string, string>> = { point: "点", edge: "边", face: "面", element: "点、边或面" };
+const KIND_TEXT: Readonly<Record<string, string>> = { point: uiText("点", "Vertex"), edge: uiText("边", "Edge"), face: uiText("面", "Face"), element: "点、边或面" };
 
 /**
  * 跑完一步之后提示行说什么。
@@ -53,7 +54,7 @@ function sayRest(label: string, comments: readonly Said[], o: { readonly ran?: b
   if (said.includes("zeroScale")) return `${label}：没做，这一份的缩放有 0，算不回去`;
   if (said.includes("mirrored")) return `${label}：没做，这一份是镜像的（缩放有负的），镜像还不能烘进几何`;
   if (said.includes("wouldShear")) return `${label}：没做，有部件和缩放的轴斜着，缩放不均匀会把它拉歪（斜切），摆放存不了`;
-  if (said.includes("noGeometryCommand")) return `${label}：没做，这种几何还不能整份${label === "炸开" ? "抄出来" : "挪"}`;
+  if (said.includes("noGeometryCommand")) return `${label}：没做，这种几何还不能整份${label === "炸开" ? "抄出来" : uiText("挪", "Nudge")}`;
   // 炸开、做成组件（部件引擎工单第 10 刀）：世界里不动做不到 = 没做；外面这一层放不下这种几何 = 做了，几何装进了新建的子物体
   if (said.includes("cannotKeepPlace")) return `${label}：没做，有部件到了那一层要带切变或者镜像才能留在原地，摆放存不了`;
   // 合并进这个（part.join，2026-12-06）：被合并的那几份摆的就是留下的这一份的定义、或者它在里面 = 会摆出圈

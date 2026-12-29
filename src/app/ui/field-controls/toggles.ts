@@ -1,5 +1,6 @@
 // 开关的三块预制块：「开关钮」（一颗亮 / 灭的钮，字 = 选项名；开关默认的那一块）、「勾选框」（窗里一行一个）、「图标开关」（字段条上带图标的开关）。
 // created 2026-12-16 by Claude Fable 5.2（画法照原来的 field-control.ts、section-pane.ts 的 checkbox、field-strip.ts 的 iconToggle）。
+import { uiText } from "../../../controller/ui-language.ts";
 import type { FieldControl } from "./contract.ts";
 import { iconHtml } from "../icon.ts";
 
@@ -26,7 +27,7 @@ export const checkbox: FieldControl<"bool"> = {
     return { el: b, dispose() {}, update(_d, value, state) {
       const now = value === true;
       if (now !== on) { on = now; b.classList.toggle("is-on", on); b.innerHTML = on ? iconHtml("check") : ""; }
-      b.setAttribute("aria-checked", String(on)); b.setAttribute("aria-label", state.label); b.title = `${state.label}：${on ? "开着" : "关着"}`;
+      b.setAttribute("aria-checked", String(on)); b.setAttribute("aria-label", state.label); b.title = `${state.label}：${on ? uiText("开着", "On") : uiText("关着", "Off")}`;
     } };
   },
 };
@@ -37,7 +38,7 @@ export const iconToggle: FieldControl<"bool"> = {
     const b = button("strip-icon-toggle"); let on = false, icon = "";
     b.addEventListener("click", () => host.emit(!on, false));
     return { el: b, dispose() {}, update(d, value, state) {
-      on = value === true; b.classList.toggle("on", on); b.title = `${state.label}：${on ? "开着" : "关着"}`; b.setAttribute("aria-pressed", on ? "true" : "false");
+      on = value === true; b.classList.toggle("on", on); b.title = `${state.label}：${on ? uiText("开着", "On") : uiText("关着", "Off")}`; b.setAttribute("aria-pressed", on ? "true" : "false");
       if ((d.icon ?? "") !== icon) { icon = d.icon ?? ""; b.innerHTML = icon ? iconHtml(icon) : ""; }
     } };
   },

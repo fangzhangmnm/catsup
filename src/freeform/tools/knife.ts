@@ -20,6 +20,7 @@
 //   · 切完小窗里改几刀、滑多少、平滑度。没搬的：Blender 滑的时候的 E 等宽、F 翻边、C 夹住、Shift 微调。
 //   选区照 Blender：先清掉这一层的选区，切完选连出来的那一圈边。
 //   Ctrl+R = 这个工具类型的快捷工具的变体，直接指令式快捷工具：进来不起手，等下一下按下（UX 表第 40 件）。
+import { uiText } from "../../controller/ui-language.ts";
 import type { ApiCall } from "../../systems/api/index.ts";
 import type { MeshView } from "../kernel/edit-mesh.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
@@ -177,14 +178,14 @@ function netOf(V: MeshView, placed: readonly Placed[]): { verts: KnifeVert[]; ed
 
 /** 提示表（UX 表第 6 件）：在这一层的模型上点 = 第一个刀点；Ctrl+R = 环切。 */
 const KNIFE_KEYS: ToolKeys = {
-  point: [{ keys: "点", does: "第一个刀点" }], edge: [{ keys: "点", does: "第一个刀点" }], face: [{ keys: "点", does: "第一个刀点" }],
-  any: [{ keys: "Ctrl R", does: "环切" }],
+  point: [{ keys: uiText("点", "Click"), does: "第一个刀点" }], edge: [{ keys: uiText("点", "Click"), does: "第一个刀点" }], face: [{ keys: uiText("点", "Click"), does: "第一个刀点" }],
+  any: [{ keys: "Ctrl R", does: uiText("环切", "Loop Cut") }],
 };
 /** 环切的提示表：点在边上 / 面上 = 切那一圈。 */
 const LOOP_CUT_KEYS: ToolKeys = {
-  edge: [{ keys: "点", does: "切这一圈（正中），接着挪 = 沿边滑" }, { keys: "拖", does: "切这一圈并沿边滑" }],
-  face: [{ keys: "点", does: "切离光标最近那条边的一圈，接着挪 = 沿边滑" }, { keys: "拖", does: "切并沿边滑" }],
-  any: [{ keys: "滚轮", does: "几刀" }],
+  edge: [{ keys: uiText("点", "Click"), does: "切这一圈（正中），接着挪 = 沿边滑" }, { keys: uiText("拖", "Drag"), does: "切这一圈并沿边滑" }],
+  face: [{ keys: uiText("点", "Click"), does: "切离光标最近那条边的一圈，接着挪 = 沿边滑" }, { keys: uiText("拖", "Drag"), does: "切并沿边滑" }],
+  any: [{ keys: "滚轮", does: uiText("几刀", "Cuts") }],
 };
 /** 滑的量离正中不到这么多（factor）= 算正中：点两下不挪鼠标要切在正正中（独立的一个量，不从别的容差推）。 */
 const CENTER_DETENT = 0.03;
@@ -205,7 +206,7 @@ export const KNIFE_TOOL: ToolClass = {
       if (!G || !V) return;
       const h = ctx.pick(at), s = stopOfHit(ctx, V, h);
       ctx.mark(s && h ? { at: worldOf(s), kind: "knife", on: h } : null);   // 拾取高亮 = 这一下会落刀点的那个点 / 边 / 面（UX 表第 6 件）
-      ctx.hint(s ? "切割" : "切割：在这一层的模型上点");
+      ctx.hint(s ? uiText("切割", "Slice") : "切割：在这一层的模型上点");
     },
   },
   shortcut: { kind: "direct-command" },   // K
@@ -230,8 +231,8 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
     return { stop: stopOfHit(c, V, r, knifeStep(c, s)), ph: r };
   };
   return {
-    label: "切割",
-    keys: (phase) => (phase === "wait" ? [{ keys: "点", does: "下一个刀点" }] : []),
+    label: uiText("切割", "Slice"),
+    keys: (phase) => (phase === "wait" ? [{ keys: uiText("点", "Click"), does: "下一个刀点" }] : []),
     frame(c, s) {
       const V = view(c);
       if (!V) return null;
@@ -249,7 +250,7 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
       return [{ name: "mesh.knife", args: { asset: layer, points: verts, edges: net.edges.map((e) => ({ a: e.a, b: e.b, face: e.face })) } }];
     },
     /** 等下一个刀点的时候，最后那个刀点旁边挂一个「完成」（= 回车 / 再点一下最后那个刀点；没有键盘的人用）。 */
-    page() { const l = placed[placed.length - 1]; return { pin: { center: worldOf(l.stop), radius: 0 }, side: "right-below", items: [{ id: "finish", label: "完成", icon: "check", hint: "↵", action: GESTURE_FINISH }, { id: "cancel", label: "取消", icon: "x", hint: "Esc", action: GESTURE_CANCEL }] }; },
+    page() { const l = placed[placed.length - 1]; return { pin: { center: worldOf(l.stop), radius: 0 }, side: "right-below", items: [{ id: "finish", label: uiText("完成", "Finish"), icon: "check", hint: "↵", action: GESTURE_FINISH }, { id: "cancel", label: uiText("取消", "Cancel"), icon: "x", hint: "Esc", action: GESTURE_CANCEL }] }; },
     more: () => true,   // 刀点下完才算完：按住当中的重按 = 在这一点落一个刀点、接着下一个（底座 repress，2026-12-11）；抬笔 = 落刀
     lift() { return true; },   // 等下一下（笔抬起 = 落刀，底座管）
     press(c, s) {
@@ -378,8 +379,8 @@ function startLoopCut(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
     return callsFor(edge, done);
   };
   return {
-    label: "环切",
-    keys: (phase) => [{ keys: phase === "wait" ? "挪" : "拖", does: "沿边滑" }, ...(phase === "wait" ? [{ keys: "点", does: "落定" }] : []), { keys: "右键", does: "回正中落定" }, { keys: "滚轮", does: "几刀" }],
+    label: uiText("环切", "Loop Cut"),
+    keys: (phase) => [{ keys: phase === "wait" ? uiText("挪", "Nudge") : uiText("拖", "Drag"), does: uiText("沿边滑", "Edge slide") }, ...(phase === "wait" ? [{ keys: uiText("点", "Click"), does: uiText("落定", "Confirm") }] : []), { keys: uiText("右键", "Right click"), does: "回正中落定" }, { keys: "滚轮", does: uiText("几刀", "Cuts") }],
     frame(c, s) {
       if (!viaHandle) return emit(c, factorAt(s, cutsOf(c)));
       if (held === "mx" && s.motion === "drag") {   // 拖着箭头：从这一段起头的量接着滑
@@ -391,7 +392,7 @@ function startLoopCut(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
     /** 等着的时候（拖过箭头、还没点加号）把手留着，跟着刀滑到的位置。 */
     handles(c) { if (!he) return null; const k = 0.5 + factor / (cutsOf(c) + 1), o = { x: he.a.x + (he.b.x - he.a.x) * k, y: he.a.y + (he.b.y - he.a.y) * k, z: he.a.z + (he.b.z - he.a.z) * k }; return { family: "plusSlide", gizmo: { origin: o, axes: he.axes } }; },
     press(c, s) { if (!viaHandle) return; held = c.grip?.id ?? null; if (held === "mx") { slideBase = factor; slideT0 = along(s); } },
-    page() { return he ? { pin: { center: he.mid, radius: 0 }, side: "right-below", items: [{ id: "finish", label: "完成", icon: "check", hint: "↵", action: GESTURE_FINISH }, { id: "cancel", label: "取消", icon: "x", hint: "Esc", action: GESTURE_CANCEL }] } : null; },
+    page() { return he ? { pin: { center: he.mid, radius: 0 }, side: "right-below", items: [{ id: "finish", label: uiText("完成", "Finish"), icon: "check", hint: "↵", action: GESTURE_FINISH }, { id: "cancel", label: uiText("取消", "Cancel"), icon: "x", hint: "Esc", action: GESTURE_CANCEL }] } : null; },
     typed(c, text) {
       const v = Number(text);
       if (text.trim() === "" || !(v >= -1 && v <= 1)) { c.hint(`打的「${text}」不是 −1 到 1 之间的数（滑多少）`); return callsFor(edge, { cuts: cutsOf(c), factor, smoothness: 0 }); }
@@ -406,8 +407,8 @@ function startLoopCut(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
       const d = done;
       const num = (label: string, def: number, min: number, max: number, step: number): OptionDef => ({ kind: "number", label, def, min, max, step, scope: "session" });
       return {
-        title: "环切",
-        fields: [{ key: "cuts", def: num("几刀", d.cuts, LOOP_CUTS_MIN, LOOP_CUTS_MAX, 1) }, { key: "factor", def: num("滑", d.factor, -1, 1, 0.05) }, { key: "smoothness", def: num("平滑度", d.smoothness, -1000, 1000, 0.05) }],
+        title: uiText("环切", "Loop Cut"),
+        fields: [{ key: "cuts", def: num(uiText("几刀", "Cuts"), d.cuts, LOOP_CUTS_MIN, LOOP_CUTS_MAX, 1) }, { key: "factor", def: num("滑", d.factor, -1, 1, 0.05) }, { key: "smoothness", def: num("平滑度", d.smoothness, -1000, 1000, 0.05) }],
         values: { cuts: d.cuts, factor: d.factor, smoothness: d.smoothness } as Record<string, OptionValue>,
         changed(v) {
           const a = { cuts: Number(v.cuts), factor: Number(v.factor), smoothness: Number(v.smoothness) };

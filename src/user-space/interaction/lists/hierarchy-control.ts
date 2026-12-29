@@ -8,6 +8,7 @@
 // 行和东西分开：一行 = 从根走到它的一条路（行的 id）；同一样东西（thing）可以出现在几行上。展开着哪些照行记；改名、开关改的是东西，怎么改归那一页。
 //   一样东西已经在自己的祖先里 = 这一行不再展开。
 // 大纲窗再加一页 = 写一个 HierarchyControlPage、交给 openHierarchyControl；改交互（一下怎么算、说什么话）改这里，几页一起变。
+import { uiText } from "../../../controller/ui-language.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
 import type { OptionValue } from "../../../controller/tool-options.ts";
 import { LIST_RENAME, type InteractionActionItem, type InteractionField, type ListAction, type ListDisplay, type ListMark, type ListRow, type ListStatus } from "../ui-interface.ts";
@@ -127,10 +128,10 @@ export interface HierarchyControlPage<R> {
 /** 「…」里这里管的几项的 id。 */
 const M_SWITCH = "flag:";
 const MOVES: readonly { readonly id: string; readonly label: string; readonly icon?: string; readonly up: boolean; to(i: number, n: number): number; done(name: string): string }[] = [
-  { id: "up", label: "上移", icon: "chevron-up", up: true, to: (i) => i - 1, done: (x) => `上移了${x}` },
-  { id: "down", label: "下移", icon: "chevron-down", up: false, to: (i) => i + 1, done: (x) => `下移了${x}` },
-  { id: "top", label: "移到最上", up: true, to: () => 0, done: (x) => `${x}移到了最上` },
-  { id: "bottom", label: "移到最下", up: false, to: (_i, n) => n - 1, done: (x) => `${x}移到了最下` },
+  { id: "up", label: uiText("上移", "Move up"), icon: "chevron-up", up: true, to: (i) => i - 1, done: (x) => `上移了${x}` },
+  { id: "down", label: uiText("下移", "Move down"), icon: "chevron-down", up: false, to: (i) => i + 1, done: (x) => `下移了${x}` },
+  { id: "top", label: uiText("移到最上", "Move to top"), up: true, to: () => 0, done: (x) => `${x}移到了最上` },
+  { id: "bottom", label: uiText("移到最下", "Move to bottom"), up: false, to: (_i, n) => n - 1, done: (x) => `${x}移到了最下` },
 ];
 
 export function openHierarchyControl<R>(page: HierarchyControlPage<R>): InteractionList {
@@ -184,7 +185,7 @@ export function openHierarchyControl<R>(page: HierarchyControlPage<R>): Interact
   const modeNow = (): HierarchySwitch | undefined => page.switches.find((s) => s.id === mode);
   const named = (n: HierarchyNode<R>): string => `${page.words.noun(n.ref)}「${n.row.label}」`;
   function menuOf(n: HierarchyNode<R>): InteractionActionItem[] {
-    const items: InteractionActionItem[] = [...(n.rename ? [{ id: LIST_RENAME, label: "改名", icon: "rename" }] : []), ...(n.menuTop ?? [])];
+    const items: InteractionActionItem[] = [...(n.rename ? [{ id: LIST_RENAME, label: uiText("改名", "Rename"), icon: "rename" }] : []), ...(n.menuTop ?? [])];
     if (n.reorder) MOVES.forEach((m, k) => {
       const at = n.place, edge = !at || (m.up ? at.index <= 0 : at.index >= at.count - 1);
       items.push({ id: m.id, label: m.label, ...(m.icon ? { icon: m.icon } : {}), ...(k === 0 && n.menuTop?.length ? { sectionBefore: "" } : {}), ...(edge ? { disabled: m.up ? "已经在最上面" : "已经在最下面" } : {}) });

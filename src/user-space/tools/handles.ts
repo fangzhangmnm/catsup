@@ -6,6 +6,7 @@
 //   · 有选区才有；原点 = 选区的点的平均（世界）；轴 = 朝向（物件 = 这一层的坐标架、和 X / Y / Z 锁轴同一套 / 世界 / 法向 = 选中的面的法向当 Z，边 / 点 = 连着的面的平均）。
 //   · 按在哪个把手上：屏距最近；中心 / 箭头 / 方块 / 平面块先比，都不在圈里才看环（handle-pick.ts）。
 //   · 开没开、朝向：住工作台 tool_options 的 handles 组（几把工具共用）；读写都归底座。
+import { uiText } from "../../controller/ui-language.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../systems/pointer-frame/index.ts";
 import { worldPerPx } from "../../view/camera.ts";
@@ -87,7 +88,7 @@ const layoutOf = (family: HandleFamily, parts: readonly HandlePart[]): XformLayo
   ...(parts.includes("arrows") && !parts.includes("rings") ? { arrowStartPx: XG_COMPACT_ARROW_START_PX, arrowPx: XG_COMPACT_ARROW_PX } : {}) });
 const CENTER_SAY: Readonly<Record<HandleFamily, string>> = { move: "中心 = 随手拖", rotate: "中心 = 绕视线转", scale: "中心 = 等比缩放", pull: "圆点 = 任意拖", arrow: "", transform: "中心 = 随手挪", plus: "按住拖 = 定量，点一下 = 照默认的量做", plusSlide: "点一下 = 落定", ring: "", split: "" };
 const OP_OF = (h: XformHandle | "mc"): HandleOp => (h === "mc" || h[0] === "m" || h[0] === "p" ? "move" : h[0] === "r" ? "rotate" : "scale");
-const OP_SAY: Readonly<Record<HandleOp, string>> = { move: "挪", rotate: "转", scale: "缩放" };
+const OP_SAY: Readonly<Record<HandleOp, string>> = { move: uiText("挪", "Nudge"), rotate: "转", scale: uiText("缩放", "Scale") };
 /** 朝向的轮换顺序（点第二下以后每点一下换一个）。 */
 
 /** 按下处抓到哪个把手（按 TIER 一档一档比，档里屏距最近）；没抓到 = null。 */

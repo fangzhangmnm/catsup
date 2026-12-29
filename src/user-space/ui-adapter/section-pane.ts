@@ -11,6 +11,7 @@
 //     一节的样子（哪几格、标题、钮、选择器……）没变 = 这一节的元素原样留着；变了 = 只重搭这一节，挂着的预制块搬进新搭的里面。
 //     所以正在打字的框、正在拖的滑条和曲线、键盘的焦点都留得住，不用等、不用找回。一节的说明（note）只换字。
 // 往几扇窗里加一种画法 = 在这里加，InteractionSection 加一格；不在某一扇窗的适配器里加。
+import { uiText } from "../../controller/ui-language.ts";
 import { VIEW_SETTINGS_FOLD, type InteractionActionItem, type InteractionField, type InteractionPicker, type InteractionPickerNode, type InteractionSection } from "../interaction/ui-interface.ts";
 import { fieldHost, placeChildren, type ControlOverride, type FieldHost } from "../../app/ui/field-control.ts";
 import { createTreeSelectField, type TreeSelectItem } from "../../app/ui/tree-select.ts";
@@ -125,14 +126,14 @@ function foldHead(s: InteractionSection, fold: NonNullable<InteractionSection["f
 /** 块的标题行（照 Unity 的 Inspector；2026-12-10 user「按照一个json块编辑器的思路做」）：折叠箭头、图标、名字、记号 | 启用的勾选框、「⋯」。 */
 function blockHead(cells: FieldHost, s: InteractionSection, folded: boolean, toggle: () => void, host: SectionHost): HTMLElement {
   const h = el("div", "object-section-title inspector-head"), caret = button("inspector-caret");
-  caret.textContent = folded ? "▸" : "▾"; caret.setAttribute("aria-label", folded ? "展开" : "收起"); caret.addEventListener("click", toggle);
+  caret.textContent = folded ? "▸" : "▾"; caret.setAttribute("aria-label", folded ? uiText("展开", "Expand") : uiText("收起", "Collapse")); caret.addEventListener("click", toggle);
   h.append(caret);
   if (s.icon) h.insertAdjacentHTML("beforeend", iconHtml(s.icon));
   h.append(el("span", "inspector-name", s.title!));
   for (const m of s.marks ?? []) { const k = el("span", "object-section-mark"); k.title = m.hint; k.setAttribute("aria-label", m.hint); k.innerHTML = iconHtml(m.icon); h.append(k); }
   const tail = el("span", "inspector-tail");
   if (s.toggle) tail.append(cells.cell(s.toggle, { name: "checkbox" }));
-  if (s.menu?.length) { const m = button("inspector-menu"); m.title = "更多"; m.setAttribute("aria-label", `${s.title}：更多`); m.innerHTML = iconHtml("more"); itemsMenu(m, "end", s.menu, host); tail.append(m); }
+  if (s.menu?.length) { const m = button("inspector-menu"); m.title = uiText("更多", "More"); m.setAttribute("aria-label", `${s.title}：更多`); m.innerHTML = iconHtml("more"); itemsMenu(m, "end", s.menu, host); tail.append(m); }
   h.append(tail);
   return h;
 }

@@ -14,6 +14,7 @@
 //   对齐以后上工具仪表盘（设计稿 ai-docs/20261130-interaction-big-picture.md 第六节）。
 // 灰着的（摆出来、点不了、悬停说「还没接」）：最上面一行的视图设置、X 光。〔2026-12-10 画风工单第 3 刀接上了：两颗钮照 display.viewSettings 的 xray、button 画，点 = act(那一项的 id)；Claude Opus 5.5〕
 // 2026-12-03（Claude Fable 5.2）：第一行最左边 = display.windows 的每一项各一颗钮（参考小窗；开着 = 亮）；那一栏空着 = 照旧摆一颗灰的参考小窗。
+import { uiText } from "../../controller/ui-language.ts";
 import type { DragControl, InteractionActionItem, InteractionUiInterface } from "../interaction/ui-interface.ts";
 import type { AdapterPart } from "./part.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
@@ -34,7 +35,7 @@ const AXES: readonly { id: string; v: readonly [number, number, number]; color: 
 const SIZE = 96, C = SIZE / 2, LEN = 34, R_POS = 9.5, R_NEG = 7;
 /** 点中轴球的距离（方块里的单位）、空处双击的时间和距离（老的原样）。 */
 const AXIS_HIT = 14, DOUBLE_TAP_MS = 400, DOUBLE_TAP_PX = 12, ORBIT_SLOP_PX = 3;
-const NOT_YET = "还没接";
+const NOT_YET = uiText("还没接", "Unavailable");
 
 
 const greyBtn = (cls: string, icon: string | null, text: string | null, title: string): HTMLButtonElement => {
@@ -59,14 +60,14 @@ export function viewColumnPart(d: { readonly ui: InteractionUiInterface; readonl
   const top = document.createElement("div"); top.className = "gizmo-top"; root.appendChild(top);
   const renderTop = (): void => {
     const wins = ui.display.windows.map((w) => itemBtn("gizmo-ref", w)), vs = ui.display.viewSettings;
-    top.replaceChildren(...(wins.length ? wins : [greyBtn("gizmo-ref", "picture-in-picture", null, "参考小窗")]), itemBtn("gizmo-xray", vs.xray), itemBtn("gizmo-menu", vs.button));
+    top.replaceChildren(...(wins.length ? wins : [greyBtn("gizmo-ref", "picture-in-picture", null, uiText("参考小窗", "Reference"))]), itemBtn("gizmo-xray", vs.xray), itemBtn("gizmo-menu", vs.button));
   };
   renderTop();
 
   // 视图方块
   const svgNS = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(svgNS, "svg");
-  svg.setAttribute("viewBox", `0 0 ${SIZE} ${SIZE}`); svg.setAttribute("class", "gizmo-svg"); svg.setAttribute("aria-label", "视图方向");
+  svg.setAttribute("viewBox", `0 0 ${SIZE} ${SIZE}`); svg.setAttribute("class", "gizmo-svg"); svg.setAttribute("aria-label", uiText("视图方向", "View orientation"));
   root.appendChild(svg);
 
   // 平移 / 缩放拖柄
@@ -83,7 +84,7 @@ export function viewColumnPart(d: { readonly ui: InteractionUiInterface; readonl
   // 缩放到全部：一颗单独的钮（UX 表第 32 件，user 11-30「然后需要zoom to fit的实体按钮」）；图标 zoom-fit = 四角取景框 + 中间放大镜（user 2026-12-11「小按钮中间加一个放大镜」）
   // 点一下 = 有选区缩放到选区、没有缩放到这一层；紧接着再点一下 = 缩放到整个场景（user 2026-12-11）。连点自己数（不靠 dblclick：触屏上不一定有）。
   let fitLast = -Infinity;
-  mk("zoom-fit", "gizmo-fit", "点一下：缩放到选区，没有选中的就缩放到这一层（Shift+Z）；点两下：缩放到整个场景").addEventListener("click", (ev) => {
+  mk("zoom-fit", "gizmo-fit", uiText("点一下：缩放到选区，没有选中的就缩放到这一层（Shift+Z）；点两下：缩放到整个场景", "Click to frame selection or level (Shift+Z). Double click to frame all")).addEventListener("click", (ev) => {
     const again = ev.timeStamp - fitLast < DOUBLE_TAP_MS;
     fitLast = again ? -Infinity : ev.timeStamp;
     ui.act(again ? "view.zoomScene" : "view.zoomTap");

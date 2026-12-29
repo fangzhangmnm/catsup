@@ -11,6 +11,7 @@
 //   user 12-03「那个吸铁石点开才是选项的也没做」。
 // 每一格 = 一块预制块，经宿主挂（UI 预制件工单第 1 刀，2026-12-16 Claude Fable 5.2）：一条字段条一个宿主，值变了只更新挂着的那几块；
 //   条的结构（哪几格、展没展开、标题）变了才重搭，搭的时候挂着的那几块原样搬过去。只是字宽变了：断行的地方没变就什么都不挪。
+import { englishUI, uiText } from "../../controller/ui-language.ts";
 import type { FieldDef, OptionValue } from "../../controller/tool-options.ts";
 import { fieldHost, type FieldHost } from "./field-control.ts";
 import { iconHtml } from "./icon.ts";
@@ -107,7 +108,7 @@ function boxMaster(host: FieldHost, master: StripField, members: () => readonly 
   const w = document.createElement("span"); w.className = "fstrip-box";
   const b = cell(host, master); w.appendChild(b);
   if (master.readOnly || !members().length) return w;
-  const caret = document.createElement("button"); caret.type = "button"; caret.className = "fstrip-box-caret"; caret.title = `${master.def.label}：选项`; caret.setAttribute("aria-haspopup", "true");
+  const caret = document.createElement("button"); caret.type = "button"; caret.className = "fstrip-box-caret"; caret.title = (englishUI ? `${master.def.label} options` : `${master.def.label}：选项`); caret.setAttribute("aria-haspopup", "true");
   w.appendChild(caret);
   const bands = (): IconGridBand[] => {
     const toggles = members().filter((f) => f.def.kind === "bool"), out: IconGridBand[] = [];
@@ -167,12 +168,12 @@ export function createFieldStrip(root: HTMLElement): FieldStrip {
     const tail = document.createElement("span"); tail.className = "fstrip-tail";   // 「…」和关掉钉在一起、不折行
     if (more.length) {
       const m = document.createElement("button"); m.type = "button"; m.className = `fstrip-more${d.open ? " on" : ""}`;
-      m.innerHTML = iconHtml(d.open ? "chevron-down" : "chevron-up"); m.title = d.open ? "收起" : `还有 ${more.length} 项`; m.setAttribute("aria-expanded", d.open ? "true" : "false");
+      m.innerHTML = iconHtml(d.open ? "chevron-down" : "chevron-up"); m.title = d.open ? uiText("收起", "Collapse") : (englishUI ? `${more.length} more` : `还有 ${more.length} 项`); m.setAttribute("aria-expanded", d.open ? "true" : "false");
       m.addEventListener("click", () => now?.cb.onToggle(!now.d.open));
       tail.appendChild(m);
     }
     if (cb.onDismiss) {
-      const x = document.createElement("button"); x.type = "button"; x.className = `fstrip-dismiss${d.confirm ? " is-confirm" : ""}`; x.title = d.confirm ? "确定（这一步已经做了，收起这一格）" : "关掉"; x.innerHTML = iconHtml(d.confirm ? "check" : "x");
+      const x = document.createElement("button"); x.type = "button"; x.className = `fstrip-dismiss${d.confirm ? " is-confirm" : ""}`; x.title = d.confirm ? uiText("确定（这一步已经做了，收起这一格）", "Done (changes already applied)") : uiText("关掉", "Close"); x.innerHTML = iconHtml(d.confirm ? "check" : "x");
       x.addEventListener("click", () => now?.cb.onDismiss?.());
       tail.appendChild(x);
     }

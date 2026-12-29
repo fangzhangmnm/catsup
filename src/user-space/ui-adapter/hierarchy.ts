@@ -7,6 +7,7 @@
 // 2026-12-07（Claude Opus 5.5，UX 表第 102 件）：树形列表搬进界面零件库（user「搬」）；标题 = 下拉（交过来的几页，只有一页也是下拉，user「只有一个的下拉也是下拉」）；
 //   标题栏上的开关（display 里清单的 options）；右键一行 = list(…, context)，右键弹出来的窗钉在那一行上 —— 钉子 = listRowAnchor（右键弹出那一块来问）。
 // 浮窗整页只有一扇，换一份文档接着用（位置只在这一次开页面期间记着，不写设备、不写文件）；钮跟着这一份适配器装、拆。
+import { uiText } from "../../controller/ui-language.ts";
 import { mountTreeList, settingRowHtml, wireSettingRows, type TreeList, type TreeListCallbacks, type TreeListText } from "@internal/workbench-elements";
 import { togglePopupMenu, type PopupMenuItem } from "../../app/ui/popup-menu.ts";
 import { HIERARCHY_WINDOW, LIST_PAGES, WINDOW_PLACE_GROUP, windowPlaceKey, LIST_RENAME, type InteractionUiInterface, type ListDisplay, type ListOption, type ListRow } from "../interaction/ui-interface.ts";
@@ -16,7 +17,7 @@ import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
 import type { AdapterPart } from "./part.ts";
 
 /** 树形列表上给人看的字（库里不带默认文字）。 */
-const TEXT: TreeListText = { expand: "展开", collapse: "收起", rename: "改名", nameField: "名字", mergeCopies: "合起来", spreadCopies: "摊开每一份", unnamedSuffix: "（没起名）", menu: "更多（改名、上移下移……）" };
+const TEXT: TreeListText = { expand: uiText("展开", "Expand"), collapse: uiText("收起", "Collapse"), rename: uiText("改名", "Rename"), nameField: uiText("名字", "Name"), mergeCopies: "合起来", spreadCopies: "摊开每一份", unnamedSuffix: "（没起名）", menu: "更多（改名、上移下移……）" };
 
 type Pos = Parameters<Parameters<typeof createFloatWin>[0]["store"]["set"]>[1];
 /** 整页一扇：窗、标题栏上的开关钮、里面的树形列表、现在接着的那一份（换一份文档 = 换掉）。 */
@@ -25,7 +26,7 @@ let page: { readonly fw: FloatWin; readonly tree: TreeList; readonly head: HTMLE
 interface Current { readonly cb: TreeListCallbacks; list: string; options: readonly ListOption[]; contextMenu: boolean; rows: readonly ListRow[]; statusMode(mode: string): void; option(id: string): void; command(id: string): void; pick(page: string): void; place(): Pos | null; moved(p: Pos): void }
 function windowOnce(): NonNullable<typeof page> {
   if (page) return page;
-  const fw = createFloatWin({ id: "hierarchy", title: "大纲", bodyClass: "tree-body", store: { get: () => page?.cur?.place() ?? null, set: (_id, p) => page?.cur?.moved(p) }, onUserClose: () => page?.onClosed?.(),
+  const fw = createFloatWin({ id: "hierarchy", title: uiText("大纲", "Outliner"), bodyClass: "tree-body", store: { get: () => page?.cur?.place() ?? null, set: (_id, p) => page?.cur?.moved(p) }, onUserClose: () => page?.onClosed?.(),
     tabs: { pick: (id) => page?.cur?.pick(id) } });
   // 页头一行（照 Blender 大纲视图）：搜索框、「?」（这一页是做什么的，点了在下面展开；零件库的设置行，和写歌同一个）、命令钮、「…」显示设置（这一页怎么显示的开关）
   const head = document.createElement("div"); head.className = "outliner-head"; head.hidden = true;
@@ -73,7 +74,7 @@ function drawHead(el: HTMLElement, l: ListDisplay): void {
 export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly before: HTMLElement }): AdapterPart {
   const { ui } = d, tc = ui.cursor();
   const btn = document.createElement("button");
-  btn.type = "button"; btn.className = "tb-btn gizmo-hier"; btn.title = "大纲"; btn.innerHTML = iconHtml("hierarchy-tree"); btn.setAttribute("aria-pressed", "false");
+  btn.type = "button"; btn.className = "tb-btn gizmo-hier"; btn.title = uiText("大纲", "Outliner"); btn.innerHTML = iconHtml("hierarchy-tree"); btn.setAttribute("aria-pressed", "false");
   btn.addEventListener("click", () => ui.act(HIERARCHY_WINDOW));
   d.before.before(btn);
   const cur: Current = {

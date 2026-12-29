@@ -6,6 +6,7 @@
 //   按住拖过去，一个圆刷过的地方（每两下之间连成一条胶囊）都算，刷到就算（拾取的 rule = crossing：点在圈里；实体显示下边、面上看得见的任何一处在圈里，X 光下边上任何一处、面心在圈里；
 //   判法在 src/systems/pick/index.ts 的 pickArea，输入模块工单第 10 刀 2026-12-11 改）；刷过的越攒越多，一笔一步。
 //   圆的半径 = 手感表 CIRCLE_SELECT_PX（照 800 px 高的视口折）。
+import { uiText } from "../../controller/ui-language.ts";
 import { areaCalls, clickCalls } from "../../systems/select/index.ts";
 import { areaModeNow } from "../../controller/stance.ts";
 import { CIRCLE_SELECT_PX } from "../../controller/feel.ts";
@@ -16,7 +17,7 @@ import type { PointerSample, ToolCtx, ToolGesture } from "./tool.ts";
 
 /** 拖出一块区域的三种样子（配置表「空处拖」的三档）。 */
 export type AreaShape = "box" | "lasso" | "circle";
-const LABEL: Readonly<Record<AreaShape, string>> = { box: "框选", lasso: "套索", circle: "刷选" };
+const LABEL: Readonly<Record<AreaShape, string>> = { box: uiText("框选", "Box select"), lasso: uiText("套索", "Lasso"), circle: uiText("刷选", "Brush select") };
 type Pt = { readonly x: number; readonly y: number };
 type Rows = { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] };
 
@@ -31,7 +32,7 @@ export function areaSelectGesture(ctx: ToolCtx, raw0: PointerSample): ToolGestur
     label: LABEL[how],
     // 拖着的每一帧照这一下的 Shift 重算怎么合进选区（下面 areaModeNow），所以拖着时 Shift 有意思：屏幕上的 Shift 钮照它露着、写「加选」
     // （2026-12-11，Claude Opus 5.5；没写的时候手势一开钮就藏了，界面小部件当场松开 Shift，按着 Shift 起的框选拖到第二下就变回「换」）。
-    shift: "加选",
+    shift: uiText("加选", "Add"),
     frame(c, raw) {
       const s = pointedSample(raw);
       if (!drag) { c.hint(""); return clickCalls(c.reader, c.sceneGuid, c.layerPath, null, "replace"); }   // 点空处 = 清掉这一层的
@@ -50,7 +51,7 @@ export function areaSelectGesture(ctx: ToolCtx, raw0: PointerSample): ToolGestur
         rows = c.pickArea(area, s);
       }
       const mode = areaModeNow(String(c.config.options.mode ?? "replace"), s.mods);
-      c.hint(`${LABEL[how]}（${mode === "replace" ? "换" : mode === "add" ? "加" : mode === "subtract" ? "减" : "切换"}）：${rows.point.length} 个点、${rows.edge.length} 条边、${rows.face.length} 张面`);
+      c.hint(`${LABEL[how]}（${mode === "replace" ? "换" : mode === "add" ? "加" : mode === "subtract" ? "减" : uiText("切换", "Toggle")}）：${rows.point.length} 个点、${rows.edge.length} 条边、${rows.face.length} 张面`);
       const calls: readonly ApiCall[] = areaCalls(c.reader, c.sceneGuid, c.layerPath, rows, mode);
       return calls.length ? calls : null;
     },

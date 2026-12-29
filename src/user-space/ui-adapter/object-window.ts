@@ -5,6 +5,7 @@
 // 盯着谁、有哪几节、每一格读哪里写哪里都在交互那一侧（src/user-space/interaction/object-window.ts）。
 // 几节怎么画（块、一格一行、行高）= ./section-pane.ts，这里只多第一行「盯着的是谁」。
 // 浮窗整页只有一扇，换一份文档接着用（位置只在这一次开页面期间记着，不写设备、不写文件；和层级窗口同一个做法）；钮跟着这一份适配器装、拆。
+import { uiText } from "../../controller/ui-language.ts";
 import { OBJECT_GROUP, OBJECT_PAGES, OBJECT_PAGE_KEY, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceKey, type InteractionUiInterface, type ObjectWindowDisplay } from "../interaction/ui-interface.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
@@ -42,7 +43,7 @@ function whoLine(d: ObjectWindowDisplay, cur: Current): HTMLElement {
 export function objectWindowPart(d: { readonly ui: InteractionUiInterface; readonly before: HTMLElement; readonly beside: HTMLElement }): AdapterPart {
   const { ui } = d, tc = ui.cursor();
   const btn = document.createElement("button");
-  btn.type = "button"; btn.className = "tb-btn gizmo-object"; btn.title = "物件设置"; btn.innerHTML = iconHtml("object"); btn.setAttribute("aria-pressed", "false");
+  btn.type = "button"; btn.className = "tb-btn gizmo-object"; btn.title = uiText("物件设置", "Object settings"); btn.innerHTML = iconHtml("object"); btn.setAttribute("aria-pressed", "false");
   btn.addEventListener("click", () => ui.act(OBJECT_WINDOW));
   d.before.before(btn);
   const cur: Current = { page: OBJECT_PAGES[0].id, set: (group, key, value, changing) => ui.set(group, key, value, changing), act: (id) => ui.act(id),

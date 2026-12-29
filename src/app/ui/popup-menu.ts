@@ -3,6 +3,7 @@
 // 实现是 CatsUp 自己的 80 行——等 @internal/ui 包立户后整文件删掉换 import（2026-09-06 与 WeebPaint agent 约定）。
 // created 2026-09-06 by Claude Fable 5.1
 
+import { uiText } from "../../controller/ui-language.ts";
 import { iconHtml } from "./icon.ts";
 import { type ChoiceLayerHandle, choiceLayerOn, choiceLayerOpen, closeChoiceLayer, openSingleSelect, openSubmenu } from "./choice-layer.ts";
 import { type MenuLayer, openMenuLayer, toggleMenuLayer } from "./menu-layer.ts";
@@ -85,7 +86,7 @@ export const openPopupMenu = <Id extends string>(opts: PopupMenuOpts<Id>): Popup
 function open<Id extends string>(opts: PopupMenuOpts<Id>, how: typeof toggleMenuLayer): PopupMenuHandle | null {
   let body!: MenuBody;
   const layer = how({
-    label: "菜单", opener: opts.anchor, className: "popup-menu", gap: 4, rules: opts.side === "right" ? BESIDE : BELOW[opts.align ?? "start"],
+    label: uiText("菜单", "Menu"), opener: opts.anchor, className: "popup-menu", gap: 4, rules: opts.side === "right" ? BESIDE : BELOW[opts.align ?? "start"],
     fill(l) {
       l.el.setAttribute("role", "menu");
       body = menuBody(l.el, opts, { done: (r) => { if (r === "keep") { if (l.isOpen()) body.render(); } else l.close(); }, isOpen: l.isOpen, rendered: l.place });

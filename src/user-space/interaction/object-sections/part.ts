@@ -8,6 +8,7 @@
 //   · 被摆了几份 = 依赖图：指着这个定义的那几样东西的部件清单里，摆它的有几项。做成唯一 = 部件引擎的 part.make_unique。
 // 改 = 写这一份的覆盖（和层级的眼睛一样）。「还原成定义的」「改定义自己的」没做：user 12-07 说 parts 的 override 制度要再想。
 // 图层（property layer）那一格没做：新程序里还没有建层、列出层的地方（清单那扇窗以后的一页）；到那时这里加一格。
+import { uiText } from "../../../controller/ui-language.ts";
 import type { Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../../document-model/undo/index.ts";
 import { HIDDEN, LOCKED, SELECT_LOCKED, effectiveProperty, hiddenOf, lockedOf, partsOf, selectLockedOf } from "../../../document-model/expansion/index.ts";
@@ -31,13 +32,13 @@ const cleanDeg = (rad: number): number => Math.round((rad / DEG) * 1e9) / 1e9;
 const num = (label: string, o: Partial<NumberOption>): FieldDef => ({ kind: "number", label, def: 0, min: -1e7, max: 1e7, step: 0.01, scope: "session", ...o });
 const LENGTH = (label: string): FieldDef => num(label, { quantity: { q: "length" } });
 const AXIS = (label: string): FieldDef => num(label, { step: 0.001 });
-const ANGLE: FieldDef = num("角度", { quantity: { q: "angle" }, step: 5 * DEG });
+const ANGLE: FieldDef = num(uiText("角度", "Angle"), { quantity: { q: "angle" }, step: 5 * DEG });
 const FACTOR = (label: string): FieldDef => num(label, { def: 1, quantity: { q: "factor" }, step: 0.1 });
 /** 这一份的三格：哪个 property、怎么读、格子上叫什么；点了这一步叫什么、做完说什么（[开, 关]）。 */
 const FLAGS = [
-  { key: "hidden", flag: HIDDEN, read: hiddenOf, label: "藏起", step: ["藏起来", "显示"], did: ["藏起了", "显示了"] },
-  { key: "locked", flag: LOCKED, read: lockedOf, label: "锁定", step: ["锁上", "解锁"], did: ["锁上了", "解锁了"] },
-  { key: "selectLocked", flag: SELECT_LOCKED, read: selectLockedOf, label: "锁定选择", step: ["锁定选择", "解开锁定选择"], did: ["锁定了选择：", "解开了锁定选择："] },
+  { key: "hidden", flag: HIDDEN, read: hiddenOf, label: uiText("藏起", "Hide"), step: [uiText("藏起来", "Hide"), uiText("显示", "Show")], did: ["藏起了", "显示了"] },
+  { key: "locked", flag: LOCKED, read: lockedOf, label: "锁定", step: [uiText("锁上", "Lock"), uiText("解锁", "Unlock")], did: ["锁上了", "解锁了"] },
+  { key: "selectLocked", flag: SELECT_LOCKED, read: selectLockedOf, label: uiText("锁定选择", "Lock selection"), step: [uiText("锁定选择", "Lock selection"), uiText("解开锁定选择", "Unlock selection")], did: ["锁定了选择：", "解开了锁定选择："] },
 ] as const;
 const POS_KEYS = ["px", "py", "pz"], AXIS_KEYS = ["ax", "ay", "az"], SCALE_KEYS = ["sx", "sy", "sz"], XYZ = ["X", "Y", "Z"];
 const ANGLE_KEY = "angle", NAME_KEY = "name";
@@ -69,7 +70,7 @@ export const partSections: ObjectSectionSourceOf = (d) => {
     const unique: InteractionActionItem[] = isPart ? [{ id: OBJECT_MAKE_UNIQUE, label: "做成唯一", icon: "make-unique", hint: "这一份换成一个新的定义，和别的几份分开", ...(n > 1 ? {} : { disabled: ONLY_ONE }) }] : [];
     const out: InteractionSection[] = [{
       id: "definition", title: null,
-      fields: [field(NAME_KEY, { kind: "text", label: "名字", placeholder: s.asset.slice(0, 4) }, assetName(doc.reader, s.asset) ?? "")],
+      fields: [field(NAME_KEY, { kind: "text", label: uiText("名字", "Name"), placeholder: s.asset.slice(0, 4) }, assetName(doc.reader, s.asset) ?? "")],
       items: unique,
       note: n > 1 ? `这个定义被摆了 ${n} 份：改名、改它里面的东西，每一份一起变` : n === 1 ? "这个定义被摆了 1 份" : null,
     }];
@@ -79,9 +80,9 @@ export const partSections: ObjectSectionSourceOf = (d) => {
       const pl = placement(s);
       if (!pl) out.push({ id: "placement", title: "摆放", fields: [], items: [], note: "这一份的摆放读不懂，这里改不了" });
       else out.push(
-        { id: "position", title: "位置", items: [], note: null, fields: POS_KEYS.map((k, i) => field(k, LENGTH(XYZ[i]), pl.position[i])) },
+        { id: "position", title: uiText("位置", "Position"), items: [], note: null, fields: POS_KEYS.map((k, i) => field(k, LENGTH(XYZ[i]), pl.position[i])) },
         { id: "rotation", title: "旋转（绕一根轴转一个角度）", items: [], note: null, fields: [...AXIS_KEYS.map((k, i) => field(k, AXIS(`轴 ${XYZ[i]}`), pl.axis[i])), field(ANGLE_KEY, ANGLE, pl.angle * DEG)] },
-        { id: "scale", title: "缩放", items: [], note: null, fields: SCALE_KEYS.map((k, i) => field(k, FACTOR(XYZ[i]), pl.scale[i])) },
+        { id: "scale", title: uiText("缩放", "Scale"), items: [], note: null, fields: SCALE_KEYS.map((k, i) => field(k, FACTOR(XYZ[i]), pl.scale[i])) },
       );
     }
     return out;

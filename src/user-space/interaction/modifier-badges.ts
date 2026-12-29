@@ -1,6 +1,7 @@
 // src/user-space/interaction/modifier-badges.ts —— 一个定义带着哪几个修改器：行上、窗的第一行上摆的小图标（层级窗口、物件设置窗口共用这一份）。
 // created 2026-12-09 by Claude Opus 5.5（修改器收尾，试行；user 12-09 照 AI 的推荐拍：照清单的先后每个修改器一个小图标，关着的画成灰的，点一下跳到「修改器」那一页）。
 // 读法只有修改器系统那一份（readModifiers、MODIFIER_REGISTRY.standing）；给人看的名字和图标只有 src/controller/modifier-options.ts 那一张表。
+import { uiText } from "../../controller/ui-language.ts";
 import type { AssetDoc, AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
 import { MODIFIERS, MODIFIER_REGISTRY, readModifiers } from "../../systems/modifiers/index.ts";
@@ -20,7 +21,7 @@ export function modifierBadges(reader: AssetReader, asset: Guid): readonly Modif
     if (guid === null) return [];
     const st = MODIFIER_REGISTRY.standing(slot, geometry), on = st.kind === "run";
     const face = "item" in slot ? MODIFIER_FACES[slot.item.type] : undefined, name = face?.label ?? ("item" in slot ? slot.item.type : "读不懂的修改器");
-    const state = on ? "开着" : st.kind === "off" ? "关着" : "不算";
+    const state = on ? uiText("开着", "On") : st.kind === "off" ? uiText("关着", "Off") : "不算";
     return [{ guid, icon: face?.icon ?? MODIFIER_SCOPE_FACES.attributes.icon, label: `带着修改器「${name}」（${state}）：点一下看修改器`, on }];
   });
 }

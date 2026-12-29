@@ -20,6 +20,7 @@
 //   · release 之后再改值 = 抛（导入模块的 closed），马后炮说「没改成」；要重调 = 重新导入。
 // 三维的词（mesh、UV、图层）不进导入模块；导入模块的词（配方、取样）只在这里翻成三维的命令。
 
+import { uiText } from "../../controller/ui-language.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { ApiCall } from "../../systems/api/index.ts";
 import { SELECT_LOCKED } from "../../document-model/expansion/flags.ts";
@@ -52,8 +53,8 @@ const ORIGIN_DEFAULT: Readonly<Record<ImageOrientation, { readonly h: OriginHori
   upright: { h: "center", v: "bottom" },
 };
 const SAMPLING_LABEL: Readonly<Record<Sampling, string>> = { area: "按面积平均", nearest: "最近一格（像素画）" };
-const samplingOption = (def: Sampling): EnumOption => ({ kind: "enum", label: "取样", def, scope: "session", section: "像素", values: SAMPLINGS.map((id) => ({ id, label: SAMPLING_LABEL[id] })) });
-const edgeOption = (def: number, max: number): NumberOption => ({ kind: "number", label: "最长边", def, min: 1, max, step: 1, unit: "px", scope: "session", section: "像素" });
+const samplingOption = (def: Sampling): EnumOption => ({ kind: "enum", label: "取样", def, scope: "session", section: uiText("像素", "Pixels"), values: SAMPLINGS.map((id) => ({ id, label: SAMPLING_LABEL[id] })) });
+const edgeOption = (def: number, max: number): NumberOption => ({ kind: "number", label: "最长边", def, min: 1, max, step: 1, unit: "px", scope: "session", section: uiText("像素", "Pixels") });
 const orientationOption = (def: ImageOrientation): EnumOption => ({ kind: "enum", label: "摆法", def, scope: "session", pinned: "bar", values: [{ id: "flat", label: "平放（平面图）" }, { id: "upright", label: "立着（立面图）" }] });
 const lengthOption = (label: string, def: number): NumberOption => ({ kind: "number", label, def, min: 0.001, max: 100000, step: 0.001, quantity: { q: "length" }, scope: "session" });
 const referenceOption = (def: boolean): BoolOption => ({ kind: "bool", label: "当参考用（锁定选择）", def, scope: "session" });
@@ -121,8 +122,8 @@ export function imageImportStep(d: ImageImportStepDeps): ImageImportStep {
       { key: "orientation", def: orientationOption("flat") },
       { key: "origin_h", def: originHorizontalOption(ORIGIN_DEFAULT.flat.h, "图的左上角") },
       { key: "origin_v", def: originVerticalOption(ORIGIN_DEFAULT.flat.v, "图的左上角") },
-      { key: "width", def: lengthOption("宽", UNPLACED_WIDTH) },
-      { key: "height", def: lengthOption("高", UNPLACED_WIDTH / aspect) },
+      { key: "width", def: lengthOption(uiText("宽", "Width"), UNPLACED_WIDTH) },
+      { key: "height", def: lengthOption(uiText("高", "Height"), UNPLACED_WIDTH / aspect) },
       { key: "reference", def: referenceOption(false) },
       { key: "longest_edge", def: edgeOption(first, longest) },
       { key: "sampling", def: samplingOption("area") },

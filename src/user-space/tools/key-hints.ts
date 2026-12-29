@@ -7,6 +7,7 @@
 //   · 等着（多步手势的下一下 / 键盘起手）：键盘起手 = 点一下落定；多步 = 再点最后那个点或回车完成、笔抬起全部落定（点一下做什么工具自己说）；其余同上。
 //   · Esc 取消；手势没有自己的右键时鼠标的右键也是取消（有自己的右键 = 工具在自己那几格里说右键做什么）。
 // 规矩本身在底座（base.ts 文件头「全局规则」）；这里只照着说，改了规矩两处一起改。
+import { uiText } from "../../controller/ui-language.ts";
 import type { Device } from "../input-abstraction/index.ts";
 import type { KeyHint, ToolKeys, Under } from "./tool.ts";
 
@@ -35,20 +36,20 @@ export function composeKeys(s: KeyHintInput): readonly KeyHint[] {
   const g = s.gesture;
   if (!g) {
     const out = [...(s.toolKeys?.[s.under] ?? []), ...(s.toolKeys?.any ?? [])];
-    if (mouse) out.push({ keys: "右键", does: "菜单" });
+    if (mouse) out.push({ keys: uiText("右键", "Right click"), does: uiText("菜单", "Menu") });
     return out.filter((k) => mouse || !/右键/.test(k.keys));
   }
   const out: KeyHint[] = [];
-  if (g.phase === "drag") out.push({ keys: pen ? "抬笔" : "松手", does: "落定" });
-  else if (g.keyed) out.push({ keys: "点", does: "落定" });
+  if (g.phase === "drag") out.push({ keys: pen ? uiText("抬笔", "Lift pen") : uiText("松手", "Release"), does: uiText("落定", "Confirm") });
+  else if (g.keyed) out.push({ keys: uiText("点", "Click"), does: uiText("落定", "Confirm") });
   else {
-    out.push(...g.own, { keys: "再点最后那个点 / 回车", does: "完成" });   // 「点」这一下做什么（下一个刀点 / 落定）由工具在自己那几格里说，排在前面
-    if (pen) out.push({ keys: "抬笔", does: "全部落定" });
+    out.push(...g.own, { keys: uiText("再点最后那个点 / 回车", "Click last point / Enter"), does: uiText("完成", "Finish") });   // 「点」这一下做什么（下一个刀点 / 落定）由工具在自己那几格里说，排在前面
+    if (pen) out.push({ keys: uiText("抬笔", "Lift pen"), does: uiText("全部落定", "Confirm all") });
   }
   if (g.phase === "drag" || g.keyed) out.push(...g.own);
-  if (g.usesLock) out.push({ keys: "X Y Z", does: "锁轴（Shift = 锁面）" });
-  if (g.usesSnap && !pen) out.push({ keys: "按住 Ctrl", does: "这一下吸附反过来" });
-  if (g.typed) out.push({ keys: "打数", does: g.repeats ? "照数做（量 /N、量 *N = 分成 N 份 / 重复 N 次）" : "照数做" });
-  out.push({ keys: mouse && !g.secondary ? "Esc / 右键" : "Esc", does: "取消" });
+  if (g.usesLock) out.push({ keys: "X Y Z", does: uiText("锁轴（Shift = 锁面）", "Lock axis (Shift for plane)") });
+  if (g.usesSnap && !pen) out.push({ keys: uiText("按住 Ctrl", "Hold Ctrl"), does: uiText("这一下吸附反过来", "Toggle snapping") });
+  if (g.typed) out.push({ keys: uiText("打数", "Type"), does: g.repeats ? uiText("照数做（量 /N、量 *N = 分成 N 份 / 重复 N 次）", "Value (/N divides, *N repeats)") : uiText("照数做", "Set value") });
+  out.push({ keys: mouse && !g.secondary ? uiText("Esc / 右键", "Esc / Right click") : "Esc", does: uiText("取消", "Cancel") });
   return out.filter((k) => mouse || !/右键/.test(k.keys));
 }

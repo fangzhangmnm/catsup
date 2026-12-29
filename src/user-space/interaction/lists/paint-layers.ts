@@ -30,6 +30,7 @@
 //     点这一行（或者它的「…」› 颜色）= 在它下面展开抽屉，里面一格颜色（色块点了 = 取色面板指着它）。这之前存的画没有背景色：第一次点开眼睛时这里明写白色一起交。
 //     取色面板上每改一下是一步（并成一步 = 取色面板那一头的欠账，绘制工单第 24 刀「没做的」）。
 // 排法：一张 image 一行（第 0 层），它的图层和图层组排在下面（第 1 层），组里的再往下缩；最上面的图层排在最前（照画画软件的图层面板）。
+import { uiText } from "../../../controller/ui-language.ts";
 import type { AssetDoc, AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
 import { GROUP_BLEND_MODES, IMAGE_MAPPING, LAYER_BLEND_MODES, layerCount, layerPath, MAX_LAYERS, NEW_IMAGE_BACKGROUND, paintBackground, paintLayerColors, paintLayers, paintLayerState, paintReferenceLayer, paintLayerTree, paintUnreadableNodes, readImageMapping, readyPaintImage, type PaintLayer, type PaintLayerNode, type PaintUnreadableNode } from "../../../systems/paint/index.ts";
@@ -72,7 +73,7 @@ export interface PaintLayersDeps {
   say(text: string): void;
   refuse(text: string): void;
 }
-const TITLE = "图层";
+const TITLE = uiText("图层", "Layers");
 const HELP = "每张画最下面一行「背景」= 这张画自己的底：眼睛开着，没画的地方是背景色；关着，没画的地方是洞。点「背景」= 展开它的颜色。\n只在绘制模式里有这一页。现在这一层的定义里的每张画（image_mapping 的每一项）和它的图层；上面的图层盖在下面的上面。\n点一个图层 = 之后的笔画在这一层；再点一次 = 在它下面展开设置（混合模式、不透明度），再点收起。点一张画 = 画笔写进这一张；前面的小三角 = 收起、展开它的图层。眼睛 = 合成的时候露不露（按住往上下划 = 一次改几个；Alt+点 = 只显示这一层）；拖着换先后、拖进图层组；一行的「…」（右键也是它）= 换先后、改名、复制、合并、移入组、调色、按颜色拆分、清空。\n图层组 = 里面的图层先合成一张，再和下面的混；组的不透明度、混合模式、剪贴蒙版对整个组算。点着组的时候不能画。";
 const ADD = "paint_layers.add", ADD_GROUP = "paint_layers.add_group", REMOVE = "paint_layers.remove", CREATE = "paint_layers.create_canvas";
 /** 页头的「向下合并」；Ctrl+E 也走它（窗开没开都行）。 */
@@ -83,15 +84,15 @@ const M_DRAWER = "drawer", M_REMOVE = "remove", M_DUPLICATE = "duplicate", M_CLE
 const M_INTO = "into:";
 /** 调色的几项：M_ADJUST + 那一种的 id。 */
 const M_ADJUST = "adjust:", M_SPLIT = "split";
-const BG_COLOR: ColorOption = { kind: "color", label: "背景色", def: NEW_IMAGE_BACKGROUND.color, scope: "session" };
+const BG_COLOR: ColorOption = { kind: "color", label: uiText("背景色", "Background"), def: NEW_IMAGE_BACKGROUND.color, scope: "session" };
 const BG_COLOR_KEY = "background_color", M_BG_COLOR = "background_color";
-const OPACITY: NumberOption = { kind: "number", label: "不透明度", def: 1, min: 0, max: 1, step: 0.01, scope: "session", control: { name: "slider" } };
+const OPACITY: NumberOption = { kind: "number", label: uiText("不透明度", "Opacity"), def: 1, min: 0, max: 1, step: 0.01, scope: "session", control: { name: "slider" } };
 /** 混合模式给人看的名字，照画画软件。哪几种、什么先后 = 绘制系统的 LAYER_BLEND_MODES（这里没写到的露它自己的词）。 */
 const MODE_LABEL: Readonly<Record<string, string>> = { "source-over": "正常", multiply: "正片叠底", screen: "滤色", overlay: "叠加", darken: "变暗", lighten: "变亮", "color-dodge": "颜色减淡", "color-burn": "颜色加深",
   "pass-through": "穿透", "hard-light": "强光", "soft-light": "柔光", difference: "差值", exclusion: "排除" };
 const modeLabel = (mode: string): string => MODE_LABEL[mode] ?? mode;
-const GROUP_MODE: EnumOption = { kind: "enum", label: "混合模式", def: "source-over", scope: "session", values: GROUP_BLEND_MODES.map((id) => ({ id, label: modeLabel(id) })) };
-const MODE: EnumOption = { kind: "enum", label: "混合模式", def: "source-over", scope: "session", values: LAYER_BLEND_MODES.map((id) => ({ id, label: modeLabel(id) })) };
+const GROUP_MODE: EnumOption = { kind: "enum", label: uiText("混合模式", "Blend mode"), def: "source-over", scope: "session", values: GROUP_BLEND_MODES.map((id) => ({ id, label: modeLabel(id) })) };
+const MODE: EnumOption = { kind: "enum", label: uiText("混合模式", "Blend mode"), def: "source-over", scope: "session", values: LAYER_BLEND_MODES.map((id) => ({ id, label: modeLabel(id) })) };
 /** 一行上的短字里混合模式写几个字母，照画画软件的图层面板。 */
 const MODE_INITIAL: Readonly<Record<string, string>> = { "pass-through": "P", multiply: "M", screen: "S", overlay: "O", darken: "Da", lighten: "Li", "color-dodge": "CD", "color-burn": "CB", "hard-light": "HL", "soft-light": "SL", difference: "Df", exclusion: "Ex" };
 /** 名字后面的短字：混合模式、不透明度，缺省的那一样不写；两样都是缺省 = 没有。 */
@@ -100,11 +101,11 @@ function layerTag(l: PaintLayer, reference: boolean): ListRow["tag"] {
   return text ? { text, label: `混合模式：${modeLabel(l.mode)}；不透明度 ${percent}${reference ? "；参考层：油漆桶照这一层的线停" : ""}` } : undefined;
 }
 /** 眼睛。开 = 藏起那一边（公共层的约定）。 */
-const EYE: HierarchySwitch = { id: "eye", icon: ["visibility-hide", "visibility-show"], step: ["藏起来", "显示"], did: ["藏起了", "显示了"], solo: true, mode: { icon: "visibility-show", label: "点状态 = 显示 / 藏起（Alt+点 = 只显示这一层）" } };
+const EYE: HierarchySwitch = { id: "eye", icon: ["visibility-hide", "visibility-show"], step: [uiText("藏起来", "Hide"), uiText("显示", "Show")], did: ["藏起了", "显示了"], solo: true, mode: { icon: "visibility-show", label: "点状态 = 显示 / 藏起（Alt+点 = 只显示这一层）" } };
 /** 抽屉里的两个开关：字段的 key（= 命令的参数）、图层上的哪一格、声明。 */
 const SWITCHES: readonly { readonly key: "clipping_mask" | "lock_alpha"; readonly of: "clippingMask" | "lockAlpha"; readonly def: BoolOption }[] = [
   { key: "clipping_mask", of: "clippingMask", def: { kind: "bool", label: "剪贴蒙版", def: false, scope: "session" } },
-  { key: "lock_alpha", of: "lockAlpha", def: { kind: "bool", label: "锁定不透明度", def: false, scope: "session" } },
+  { key: "lock_alpha", of: "lockAlpha", def: { kind: "bool", label: uiText("锁定不透明度", "Lock alpha"), def: false, scope: "session" } },
 ];
 /** 抽屉里的「参考层」：不是图层自己的一格，是整张画指着哪一层（绘制工单第 94 刀）。 */
 const REFERENCE_KEY = "reference", REFERENCE: BoolOption = { kind: "bool", label: "参考层", def: false, scope: "session" };
@@ -116,7 +117,7 @@ const layerRow = (semantic: string, layer: number): string => `l:${layer}:${sema
 const unreadableRow = (semantic: string, guid: string): string => `u:${guid}:${semantic}`;
 /** 一行说的是谁。layers = 这张画的图层（压平的，不含组），从最底下到最上面；layer = 这一行是哪个图层，或者哪个图层组（有 children）；siblings = 和它同一级的，从最底下到最上面；groups = 它外面的组，最外面的在前。 */
 interface LayerRef { readonly kind: "layer"; readonly asset: Guid; readonly semantic: string; readonly layers: readonly PaintLayer[]; readonly layer: PaintLayerNode; readonly siblings: readonly PaintLayerNode[]; readonly groups: readonly PaintLayerNode[] }
-const nounOf = (l: PaintLayerNode): string => (l.children ? "图层组" : "图层");
+const nounOf = (l: PaintLayerNode): string => (l.children ? "图层组" : uiText("图层", "Layers"));
 /** 树里每一个节点：自己在前，再是里面的。 */
 const eachNode = (tree: readonly PaintLayerNode[]): PaintLayerNode[] => tree.flatMap((n) => [n, ...eachNode(n.children ?? [])]);
 /** 一个节点里最上面的那个图层（图层自己 = 它）；空的组 = undefined。 */
@@ -136,7 +137,7 @@ function nextLayer(tree: readonly PaintLayerNode[], path: readonly PaintLayerNod
 type RowRef = LayerRef | { readonly kind: "image" | "background" | "unreadable"; readonly asset: Guid; readonly semantic: string };
 const GROUP_WORD = "图层组";
 /** 新图层（组）的名字：「图层 N」里没用过的最小的 N（从现有个数 + 1 起）。名字是人看的、可以改，程序不靠它认图层。 */
-function newName(tree: readonly PaintLayerNode[], word = "图层"): string {
+function newName(tree: readonly PaintLayerNode[], word = uiText("图层", "Layers")): string {
   const all = eachNode(tree), used = new Set(all.map((l) => l.name));
   let n = (word === GROUP_WORD ? all.filter((l) => l.children) : all.filter((l) => !l.children)).length + 1;
   while (used.has(`${word} ${n}`)) n++;
@@ -190,7 +191,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     const bg = paintBackground(reader, asset, semantic);
     if (bg) {   // 背景那一行：这张画自己的背景（不是图层）
       const id = backgroundRow(semantic), on = bg.visible && bg.color !== null;
-      out.push({ id, ref: { kind: "background", asset, semantic }, thing: id, row: { label: "背景" }, marks: on ? [] : ["hidden"], hasChildren: false, children: () => [], rename: false, drag: false, place: null, reorder: false, solo: false,
+      out.push({ id, ref: { kind: "background", asset, semantic }, thing: id, row: { label: uiText("背景", "Background") }, marks: on ? [] : ["hidden"], hasChildren: false, children: () => [], rename: false, drag: false, place: null, reorder: false, solo: false,
         status: { icon: on ? "visibility-show" : "visibility-hide", ...(on ? {} : { dim: true }), badges: [], now: on ? "显示着：没画的地方是背景色" : "关着：没画的地方是洞" },
         menu: [{ id: M_BG_COLOR, label: open.drawers.has(id) ? "收起颜色" : "颜色…", icon: "settings" }],
         drawer: () => [{ group: LIST_GROUP, key: BG_COLOR_KEY, def: BG_COLOR, value: bg.color ?? NEW_IMAGE_BACKGROUND.color }] });
@@ -225,7 +226,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     const { asset, semantic, layers, here, open } = p, l = siblings[i], inside = l.children, noun = nounOf(l);
     const id = layerRow(semantic, l.id), state = inside ? null : paintLayerState(reader, asset, semantic, l.id), tag = layerTag(l, !inside && paintReferenceLayer(reader, asset, semantic) === l.id), marks: Exclude<ListMark, "fresh">[] = [];
     const room = MAX_LAYERS - layers.length, tooMany = `一张画最多 ${MAX_LAYERS} 个图层`, full = room < 1 ? tooMany : null, covered = groups.find((g) => !g.visible), into = intoItems(p, l, groups);
-    const eye = `${l.visible ? "显示着" : "藏着（合成时不露）"}${covered ? `；外面的图层组「${covered.name}」藏着` : ""}`;
+    const eye = `${l.visible ? uiText("显示着", "Visible") : "藏着（合成时不露）"}${covered ? `；外面的图层组「${covered.name}」藏着` : ""}`;
     const moveItems: InteractionActionItem[] = [...(into.length ? [{ id: M_MOVE_IN, label: "移入组", icon: "move-to-folder", children: into, sectionBefore: "" }] : []),
       ...(groups.length ? [{ id: M_MOVE_OUT, label: "移出组", icon: "move-out-folder", ...(into.length ? {} : { sectionBefore: "" }) }] : [])];
     if (id === here) marks.push("selected");
@@ -266,10 +267,10 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     const group = pointed?.layer.children !== undefined, state = pointed && !group ? paintLayerState(reader, asset, target, pointed.layer.id) : null, noDown = group ? GROUP_NO_DOWN : state?.mergeDown ? MERGE_DOWN_WHY[state.mergeDown] : null;
     const lone = pointed !== null && !group && pointed.layers.length <= 1 ? state : null;   // 只剩一个图层：「删掉」变成「清空」（照画画软件）
     return { empty: null, commands: [
-      { id: ADD, label: "新建图层", hint: "在点着的图层上面加一个空的图层", ...(noPainting ? { disabled: noPainting } : pointed!.layers.length >= MAX_LAYERS ? { disabled: `一张画最多 ${MAX_LAYERS} 个图层` } : {}) },
+      { id: ADD, label: uiText("新建图层", "New layer"), hint: "在点着的图层上面加一个空的图层", ...(noPainting ? { disabled: noPainting } : pointed!.layers.length >= MAX_LAYERS ? { disabled: `一张画最多 ${MAX_LAYERS} 个图层` } : {}) },
       { id: ADD_GROUP, label: "新建组", hint: "在点着的图层上面加一个空的图层组；把图层拖进去，或者用一行的「…」› 移入组", ...(noPainting ? { disabled: noPainting } : {}) },
       { id: PAINT_LAYERS_MERGE_DOWN, label: "向下合并", hint: "点着的图层合进它下面那一个（Ctrl+E）", ...(noPainting ? { disabled: noPainting } : noDown ? { disabled: noDown } : {}) },
-      lone ? { id: REMOVE, label: "清空", hint: "只剩一个图层：清空它的内容，图层留着", ...(lone.blank ? { disabled: "这个图层是空白的" } : {}) }
+      lone ? { id: REMOVE, label: uiText("清空", "Clear"), hint: "只剩一个图层：清空它的内容，图层留着", ...(lone.blank ? { disabled: "这个图层是空白的" } : {}) }
         : { id: REMOVE, label: "删掉", hint: group ? "删掉点着的图层组（连同里面的）" : "删掉点着的图层（连同画在上面的）", ...(noPainting ? { disabled: noPainting } : {}) },
     ] };
   }
@@ -309,7 +310,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     if (asset === null || !p) return;
     const semantic = d.target();
     if (id === ADD || id === ADD_GROUP) {
-      const group = id === ADD_GROUP, noun = group ? GROUP_WORD : "图层", name = newName(p.tree, noun), had = new Set(eachNode(p.tree).map((l) => l.id)), args = { asset, semantic, name, above: p.layer.id };
+      const group = id === ADD_GROUP, noun = group ? GROUP_WORD : uiText("图层", "Layers"), name = newName(p.tree, noun), had = new Set(eachNode(p.tree).map((l) => l.id)), args = { asset, semantic, name, above: p.layer.id };
       if (!d.step([group ? { name: "paint.add_group", args } : { name: "paint.add_layer", args }], `新建${noun}`, { done: `新建了${noun}「${name}」` })) return;
       point(nodeIn(treeOf(asset, semantic), (l) => !had.has(l.id)));   // 点着新的那一个
       return;
@@ -380,7 +381,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     stepPointing(r.asset, r.semantic, { name: "paint.merge_layer_down", args: ofLayer(r) }, "向下合并", `图层「${r.layer.name}」合进了「${under.name}」`, (_f, now, pointed) => (pointed === r.layer.id ? nodeIn(now, (l) => l.id === under.id) : null));
   }
   function mergeAll(r: LayerRef): void {
-    const name = newName(treeOf(r.asset, r.semantic), "合并");
+    const name = newName(treeOf(r.asset, r.semantic), uiText("合并", "Merge"));
     stepPointing(r.asset, r.semantic, { name: "paint.merge_all_to_new_layer", args: { asset: r.asset, semantic: r.semantic, name } }, "合并全部为新层", "已合并全部为新层（其他图层已隐藏）", (fresh) => fresh);
   }
   /** 按颜色拆分一个图层：开弹窗。确定之后点着的跟着：拆的就是点着的那一个 = 拆出来的最上面一个；不是 = 还是原来那一层。 */
@@ -440,7 +441,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     const sw = SWITCHES.find((w) => w.key === key);
     if (key === "mode" && typeof value === "string" && value !== layer.mode) change({ mode: value }, `改${noun}的混合模式`, `${noun}「${layer.name}」的混合模式：${modeLabel(value)}`);
     else if (sw && typeof value === "boolean" && value !== layer[sw.of]) {
-      const word = value ? "开" : "关";
+      const word = value ? uiText("开", "On") : uiText("关", "Off");
       change(sw.key === "clipping_mask" ? { clipping_mask: value } : { lock_alpha: value }, `${word}${noun}的${sw.def.label}`, `${noun}「${layer.name}」${word}了${sw.def.label}`);
     }
     else if (key === "opacity" && typeof value === "number") {
@@ -490,7 +491,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
       }
       return all;
     },
-    words: { noun: (r) => (r.kind === "layer" ? nounOf(r.layer) : ""), one: "这一层" },
+    words: { noun: (r) => (r.kind === "layer" ? nounOf(r.layer) : ""), one: uiText("这一层", "Current level") },
     switches: [EYE],
     isOn: isHidden,
     switchCalls: (refs, _id, hide) => refs.flatMap((r) => hideCalls(r, hide)),
@@ -503,7 +504,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     /** 拖到组那一行上 = 画画的「移入组」（原来在组上面的落在最上，在下面的落在最下）；拖到画那一行上 = 最外面一级的最上面。 */
     dropOnto(r, onto, open) {
       if (r.kind !== "layer") return;
-      if (onto.kind !== "layer") { const to = treeOf(r.asset, r.semantic).length - (r.groups.length ? 0 : 1); step([{ name: "paint.move_layer", args: { ...ofLayer(r), to, to_outermost: true } }], "移到最上", { done: `${nounOf(r.layer)}「${r.layer.name}」移到了最上` }); return; }
+      if (onto.kind !== "layer") { const to = treeOf(r.asset, r.semantic).length - (r.groups.length ? 0 : 1); step([{ name: "paint.move_layer", args: { ...ofLayer(r), to, to_outermost: true } }], uiText("移到最上", "Move to top"), { done: `${nounOf(r.layer)}「${r.layer.name}」移到了最上` }); return; }
       if (r.groups.at(-1)?.id === onto.layer.id) { d.say(`已经在「${onto.layer.name}」里了`); return; }
       moveInto(r, onto.layer.id);
       open.expanded.add(layerRow(onto.semantic, onto.layer.id));

@@ -3,6 +3,7 @@
 // 弹窗用现成的（../dialog.ts：改一格重跑、确定一步、取消像没做过）。这里只有声明，不碰像素：算 = 绘制系统的 paint.hue_saturation、paint.color_balance、paint.curves、paint.gradient_map。
 // 第 76 刀（2026-12-15，Claude Opus 5.5）加的：曲线（通道 + 那个通道的一条，别的通道的照旧算数）、渐变映射。没有透明度那个通道：调色都不动 alpha。
 // 加一种调色 = LAYER_ADJUSTMENTS 加一行。
+import { uiText } from "../../../controller/ui-language.ts";
 import type { Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
 import type { CurveOption, EnumOption, NumberOption, OptionDef, OptionValue } from "../../../controller/tool-options.ts";
@@ -25,7 +26,7 @@ const amount = (label: string, o: { readonly most?: number; readonly unit?: stri
 /** 色相那根：正中（0°）= 红，往右 = 红变成的颜色（120° = 绿）。 */
 const HUES = ["#0ff", "#00f", "#f0f", "#f00", "#ff0", "#0f0", "#0ff"] as const;
 const METHOD: EnumOption = { kind: "enum", label: "饱和度算法", def: "linear", scope: "session", values: [
-  { id: "linear", label: "线性", hint: "每个颜色按同样的比例加减" },
+  { id: "linear", label: uiText("线性", "Linear"), hint: "每个颜色按同样的比例加减" },
   { id: "vibrance", label: "自然", hint: "本来就鲜艳的少加" },
 ] };
 /** 三段各三根；轨道的颜色深浅 = 那一段的深浅。 */
@@ -37,7 +38,7 @@ const TONES = [
 const AXES = ["青 ⟷ 红", "品 ⟷ 绿", "黄 ⟷ 蓝"] as const;
 const num = (v: Values, key: string): number => Number(v[key]);
 /** 曲线的四个通道，颜色照画画软件（全部 = 字的颜色）。 */
-const CHANNELS = [["rgb", "全部", "var(--ink)"], ["red", "红", "#e44"], ["green", "绿", "#3a3"], ["blue", "蓝", "#46e"]] as const;
+const CHANNELS = [["rgb", uiText("全部", "All"), "var(--ink)"], ["red", "红", "#e44"], ["green", "绿", "#3a3"], ["blue", "蓝", "#46e"]] as const;
 const CHANNEL: EnumOption = { kind: "enum", label: "通道", def: "rgb", scope: "session", values: CHANNELS.map(([id, label]) => ({ id, label })) };
 const curveDef = (id: string, label: string, accent: string): CurveOption => ({ kind: "curve", label: `曲线（${label}）`, def: IDENTITY_CURVE, scope: "session", accent, shownWhen: { key: "channel", in: [id] } });
 /** 界面上的切线的词 → 命令的词。 */
@@ -54,7 +55,7 @@ export const LAYER_ADJUSTMENTS: readonly LayerAdjustment[] = [
   {
     id: "hue_saturation", title: "色相 / 饱和度 / 亮度",
     fields: [
-      { key: "hue", def: amount("色相", { most: 180, unit: "°", colors: HUES }) },
+      { key: "hue", def: amount(uiText("色相", "Hue"), { most: 180, unit: "°", colors: HUES }) },
       { key: "saturation", def: amount("饱和度", { colors: ["#999", "#d33"] }) },
       { key: "saturation_method", def: METHOD },
       { key: "brightness", def: amount("亮度", { colors: ["#000", "#888", "#fff"] }) },

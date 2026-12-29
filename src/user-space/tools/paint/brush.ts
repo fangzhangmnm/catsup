@@ -16,6 +16,7 @@
 // 吸管：按在模型上 = 取那一点 paint target 那张图合成好的颜色，写进画笔的颜色。直接指令式快捷工具（④）；两个入口进的是同一个变体（UX 表第 131 件，2026-12-15，Claude Fable 5.2）：
 //   左栏那一格（放置表 RAIL_SHORTCUT）、Shift+X / I 都 = 进快捷工具，手上的模式工具不动；取完退出。没取到（点在空处、没画过的地方）= 留着等下一下；Esc、右键、再点一次左栏那一格 = 退出。
 //   模式工具的变体留着是因为 ④ 的悬停、按下用它（tool.ts 的 ShortcutToolKind）；现在没有入口把它拿在手上。
+import { englishUI, uiText } from "../../../controller/ui-language.ts";
 import type { Guid } from "../../../document-model/asset-workpiece/index.ts";
 import { geometryTypeName } from "../../../document-model/geometry-type/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
@@ -98,9 +99,9 @@ function viewDensities(ctx: ToolCtx): readonly { readonly px: number; readonly d
 function createCanvasDialog(ctx: ToolCtx, layer: Guid, target: string): LastStepEdit {
   const view = viewDensities(ctx), image = crypto.randomUUID();
   const choices = [
-    ...view.map((v) => ({ id: `view${v.px}`, label: `${v.density}`, hint: `照现在的视口：一个 texel 约 ${v.px} 个屏幕像素（取整到 2 的幂）`, group: "照现在的视口" })),
-    ...DENSITY_PRESETS.map((d) => ({ id: `d${d}`, label: `${d}`, group: "固定的几档" })),
-    { id: CUSTOM, label: "自己输", hint: "用下面那一格的数" },
+    ...view.map((v) => ({ id: `view${v.px}`, label: `${v.density}`, hint: `照现在的视口：一个 texel 约 ${v.px} 个屏幕像素（取整到 2 的幂）`, group: uiText("照现在的视口", "Match viewport") })),
+    ...DENSITY_PRESETS.map((d) => ({ id: `d${d}`, label: `${d}`, group: uiText("固定的几档", "Presets") })),
+    { id: CUSTOM, label: uiText("自己输", "Custom"), hint: uiText("用下面那一格的数", "Use the value below") },
   ];
   const densityOf = (v: Readonly<Record<string, OptionValue>>): number | null => {
     const id = String(v.preset);
@@ -112,12 +113,12 @@ function createCanvasDialog(ctx: ToolCtx, layer: Guid, target: string): LastStep
   };
   const def = view.length ? `view${VIEW_STEPS[1]}` : `d${DENSITY_PRESETS[1]}`;
   const fields: LastStepEdit["fields"] = [
-    { key: "method", def: { kind: "enum", label: "铺的方法", values: [{ id: "per_face", label: "每张面一块（自动）", hint: "笔碰到没有位置的面当场铺" }, { id: "manual", label: "手动", hint: "不自动铺：要人自己展 UV" }], def: "per_face", scope: "session", pinned: "bar" } as OptionDef },
-    { key: "preset", def: { kind: "enum", label: "贴图密度（texel 每米）", values: choices, def, scope: "session", pinned: "bar" } as OptionDef },
-    { key: "custom", def: { kind: "number", label: "自己输的贴图密度", def: view[1]?.density ?? 64, min: 1, max: 8192, step: 1, unit: "texel/米", scope: "session" } as OptionDef },
+    { key: "method", def: { kind: "enum", label: uiText("铺的方法", "UV mapping"), values: [{ id: "per_face", label: uiText("每张面一块（自动）", "Automatic per face"), hint: uiText("笔碰到没有位置的面当场铺", "Map each face as you paint") }, { id: "manual", label: uiText("手动", "Manual"), hint: uiText("不自动铺：要人自己展 UV", "Unwrap UVs manually") }], def: "per_face", scope: "session", pinned: "bar" } as OptionDef },
+    { key: "preset", def: { kind: "enum", label: uiText("贴图密度（texel 每米）", "Texel density (texels per meter)"), values: choices, def, scope: "session", pinned: "bar" } as OptionDef },
+    { key: "custom", def: { kind: "number", label: uiText("自己输的贴图密度", "Custom density"), def: view[1]?.density ?? 64, min: 1, max: 8192, step: 1, unit: uiText("texel/米", "texels/m"), scope: "session" } as OptionDef },
   ];
   return {
-    title: `创建画布（「${target}」）`,
+    title: (englishUI ? `Create canvas for “${target}”` : `创建画布（「${target}」）`),
     fields,
     values: { method: "per_face", preset: def, custom: view[1]?.density ?? 64 },
     changed(v) {
@@ -131,11 +132,11 @@ function createCanvasDialog(ctx: ToolCtx, layer: Guid, target: string): LastStep
 /** 画笔、橡皮、油漆桶（./bucket.ts）共用的前提（第 21 刀）：这一层不是网格体 / 没有画布 / 画布在解开 = 不能画。 */
 export function brushPremise(ctx: ToolCtx): ToolPremise | null {
   const layer = ctx.layer, target = ctx.paintTarget;
-  if (geometryTypeName(ctx.reader, layer) !== "mesh") return { why: "这一层不是网格体：只能在网格体上画" };
+  if (geometryTypeName(ctx.reader, layer) !== "mesh") return { why: uiText("这一层不是网格体：只能在网格体上画", "Enter a mesh to paint") };
   const st = paintTargetState(ctx.reader, layer, target);
-  if (st.kind === "noRow") return { why: `这一层还没有画布（「${target}」）`, consent: { label: "创建画布…", icon: "image", dialog: () => createCanvasDialog(ctx, layer, target) } };
+  if (st.kind === "noRow") return { why: (englishUI ? `No canvas on “${target}”` : `这一层还没有画布（「${target}」）`), consent: { label: uiText("创建画布…", "Create canvas…"), icon: "image", dialog: () => createCanvasDialog(ctx, layer, target) } };
   if (st.kind === "noImage") return { why: `「${target}」这一项没有自己的画布（图由材质带来）：这一期画笔不画这种` };
-  if (st.kind === "folded") return { why: "画布还在解开，稍等" };
+  if (st.kind === "folded") return { why: uiText("画布还在解开，稍等", "Loading canvas…") };
   const path = ctx.paintLayer === null ? null : paintLayerPath(ctx.reader, layer, target, ctx.paintLayer), pointed = path?.at(-1);
   if (pointed?.children) return { why: `点着的「${pointed.name}」是图层组：画在图层上，在大纲窗的图层页点组里的一个图层` };
   const outside = path?.slice(0, -1).find((g) => !g.visible);
@@ -225,7 +226,7 @@ function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushP
   const tooBig = canvasGrewTooBig(ctx, layer, target);
   let sent = false;   // 交过「后面还有」的没有：交过 = 一定要收尾；没交过、也没有笔尖 = 这一笔什么都没画
   return {
-    label: erase ? "擦" : "画",
+    label: erase ? uiText("擦", "Erase") : uiText("画", "Draw"),
     frame: () => null,
     leavesOpen: {
       frame(_c, s) { feed(s); const t = take(false); if (!t || !(sent || t.keep.length || t.tail.length)) return null; sent = true; return [strokeOf(t.keep, t.tail)]; },
@@ -257,7 +258,7 @@ export function canvasGrewTooBig(ctx: ToolCtx, layer: Guid, target: string): () 
 /** 停着的时候：光标处画一圈笔的大小（屏幕上的圆 = 空间里那个球的轮廓；贴着表面画是另一刀，工单第五节第 13 条）。 */
 function brushHover(ctx: ToolCtx, at: PointerSample, rows: readonly BrushPresetRow[]): void {
   const layer = ctx.layer, o = ctx.config.options, row = presetOf(rows, o.brush);
-  ctx.hint(`${row.label}：拖 = ${row.tool === "eraser" ? "擦" : "画"}`);
+  ctx.hint((englishUI ? `${row.label}: Drag to ${row.tool === "eraser" ? "erase" : "paint"}` : `${row.label}：拖 = ${row.tool === "eraser" ? "擦" : "画"}`));
   let r = Math.max(1, Number(o.size ?? row.size)) / 2;
   if (row.pixel) {
     const st = paintTargetState(ctx.reader, layer, ctx.paintTarget), ray = seenRayOf(ctx, at), hit = ray ? ctx.surfaceHit(layer, ray, st.kind === "ready" ? st.uv : undefined) : null, px = hit ? pixelLengthAt(ctx, at, hit.at) : null;
@@ -271,33 +272,33 @@ function brushHover(ctx: ToolCtx, at: PointerSample, rows: readonly BrushPresetR
 }
 
 const quickActions = (erase: boolean) => [
-  { id: PAINT_TOGGLE_ERASER, label: erase ? "画笔" : "橡皮", icon: erase ? "pencil" : "eraser", hint: erase ? "换回画笔（E）" : "换成橡皮（E）" },
+  { id: PAINT_TOGGLE_ERASER, label: erase ? uiText("画笔", "Brush") : uiText("橡皮", "Erase"), icon: erase ? "pencil" : "eraser", hint: erase ? uiText("换回画笔（E）", "Brush (E)") : uiText("换成橡皮（E）", "Eraser (E)") },
 ];
 
 export const PAINT_PEN_TOOL: ToolClass = {
   id: PAINT_PEN,
   premise: paintPremise,
   mode: { kind: "no-selection-command", quickActions: quickActions(false), begin: (ctx, at) => openBrushGesture(ctx, at, PEN_PRESETS, false), hover: (ctx, at) => brushHover(ctx, at, PEN_PRESETS),
-    keys: { any: [{ keys: "拖", does: "画" }, { keys: "[ ]", does: "笔小一点 / 大一点" }, { keys: "E", does: "换成橡皮" }, { keys: "Shift+X", does: "吸管" }] } },
+    keys: { any: [{ keys: uiText("拖", "Drag"), does: uiText("画", "Draw") }, { keys: "[ ]", does: uiText("笔小一点 / 大一点", "Brush size") }, { keys: "E", does: uiText("换成橡皮", "Eraser") }, { keys: "Shift+X", does: uiText("吸管", "Eyedropper") }] } },
 };
 export const PAINT_ERASER_TOOL: ToolClass = {
   id: PAINT_ERASER,
   premise: brushPremise,
   mode: { kind: "no-selection-command", quickActions: quickActions(true), begin: (ctx, at) => openBrushGesture(ctx, at, ERASER_PRESETS, true), hover: (ctx, at) => brushHover(ctx, at, ERASER_PRESETS),
-    keys: { any: [{ keys: "拖", does: "擦" }, { keys: "[ ]", does: "橡皮小一点 / 大一点" }, { keys: "E", does: "换回画笔" }] } },
+    keys: { any: [{ keys: uiText("拖", "Drag"), does: uiText("擦", "Erase") }, { keys: "[ ]", does: uiText("橡皮小一点 / 大一点", "Eraser size") }, { keys: "E", does: uiText("换回画笔", "Brush") }] } },
 };
 
 // ───── 吸管
 
 /** 这一下指着什么颜色；取不到 = why（提示行说）。指着的可以是浮窗里的一点（参考窗），也可以是模型上的一点——只有这里分两种来源。 */
 function pointedColor(ctx: ToolCtx, at: PointerSample): { readonly hex: string } | { readonly why: string } {
-  if (at.windowColor !== undefined) return at.windowColor === null ? { why: "这里没有颜色" } : { hex: at.windowColor };
+  if (at.windowColor !== undefined) return at.windowColor === null ? { why: uiText("这里没有颜色", "No color here") } : { hex: at.windowColor };
   const layer = ctx.layer, st = paintTargetState(ctx.reader, layer, ctx.paintTarget);
-  if (st.kind !== "ready") return { why: "这一层没有能取颜色的画布" };
+  if (st.kind !== "ready") return { why: uiText("这一层没有能取颜色的画布", "No canvas to sample") };
   const ray = seenRayOf(ctx, at), hit = ray ? ctx.surfaceHit(layer, ray, st.uv) : null;
-  if (!hit || !hit.texel) return { why: "点在模型上取颜色" };
+  if (!hit || !hit.texel) return { why: uiText("点在模型上取颜色", "Click the model to sample a color") };
   const c = sampleImageColor(ctx.reader, st.image, hit.texel[0], hit.texel[1]);
-  if (!c || c[3] < 128) return { why: "这里还没画东西" };   // alpha 不到一半 = 画面上是洞（face-base.ts 的 faceHole），看不到的颜色不取（第 86 刀）
+  if (!c || c[3] < 128) return { why: uiText("这里还没画东西", "Nothing painted here") };   // alpha 不到一半 = 画面上是洞（face-base.ts 的 faceHole），看不到的颜色不取（第 86 刀）
   return { hex: rgbToHex(c[0], c[1], c[2]) };
 }
 /** 吸管的一下，不分来源（2026-12-17，user：「做成就是和我们画面的吸色统一」「如果我到时候想改画面的行为的时候，这里会一起改」）：
@@ -308,15 +309,15 @@ function eyedropperBegin(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   if ("why" in first) { ctx.hint(first.why); return null; }
   let hex = first.hex;
   return {
-    label: "吸颜色",
-    frame: (c, s) => { const p = pointedColor(c, s); if ("hex" in p) hex = p.hex; c.hint(`颜色 ${hex}：松手取它`); return null; },
+    label: uiText("吸颜色", "Pick color"),
+    frame: (c, s) => { const p = pointedColor(c, s); if ("hex" in p) hex = p.hex; c.hint((englishUI ? `Release to pick ${hex}` : `颜色 ${hex}：松手取它`)); return null; },
     options: () => [{ tool: PAINT_PEN, key: "color", value: hex }],
-    settled: () => `取了颜色 ${hex}`,
+    settled: () => (englishUI ? `Picked ${hex}` : `取了颜色 ${hex}`),
   };
 }
 export const EYEDROPPER_TOOL: ToolClass = {
   id: EYEDROPPER,
-  mode: { kind: "no-selection-command", begin: eyedropperBegin, hover: (ctx) => ctx.hint("在模型上或者参考窗里点一下取颜色"), keys: { any: [{ keys: "点", does: "取这里的颜色" }] } },
+  mode: { kind: "no-selection-command", begin: eyedropperBegin, hover: (ctx) => ctx.hint(uiText("在模型上或者参考窗里点一下取颜色", "Click the model or reference to sample color")), keys: { any: [{ keys: uiText("点", "Click"), does: uiText("取这里的颜色", "Sample color") }] } },
   shortcut: { kind: "direct-command" },
 };
 

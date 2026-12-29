@@ -36,6 +36,7 @@
 //   · 输入闸：名册上登记一行「参考窗有焦点」——键盘输入路由照名册把键留给参考窗，不进交互内核。
 // 老页面常驻的钮 2026-11-30 都摆回来了（接上的和灰着的在适配器 src/user-space/ui-adapter/index.ts 和 view-column.ts）；本来就 hidden 的（锁的牌子、面包屑、读数、框选框、套索、图库、各个 sheet）照旧藏着。
 //   右下的参数小窗这一页只装改工具选项的那一条：手上的工具有选项才出。
+import { englishUI, uiText } from "../controller/ui-language.ts";
 import { APP_VERSION } from "../version.ts";
 import { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type DocumentOptions } from "../document-model/document/index.ts";
 import { readEditorScene } from "../../lib/editor-scene/index.ts";
@@ -106,6 +107,17 @@ import { initDebugLogSheet, openDebugLogSheet } from "./debug-log-sheet.ts";
 import { initHelpSheet } from "./help-sheet.ts";
 import { initPwaShell } from "./pwa-shell.ts";
 import { installUiCursors } from "../user-space/ui-adapter/cursor-images.ts";
+
+document.documentElement.lang = englishUI ? "en" : "zh-CN";
+if (englishUI) {
+  for (const [selector, label] of [
+    [".hud-topleft", "Menu and cloud"], ["#modeSelect", "Switch mode"], ["#crumbs", "Current level"],
+    ["#quickPanel", "Quick keys"], [".hud-rail-tools", "Tools"], ["#toolbar", "Tools"],
+    ["#viewGizmo", "View"], ["#busyOverlay", "Working…"], ["#galleryFull", "Gallery"],
+  ] as const) document.querySelector(selector)?.setAttribute("aria-label", label);
+  document.getElementById("btnUndo")!.title = "Undo (Ctrl+Z / two-finger tap)";
+  document.getElementById("btnRedo")!.title = "Redo (Ctrl+Y / three-finger tap)";
+}
 
 // 开机第一件事：上一页刚还原出厂 = 自家的库再删一遍（排在任何人打开它们之前；src/app/reset-to-factory.ts）
 const resetFinished = finishResetAtBoot();
@@ -190,7 +202,7 @@ const referenceDirectory = {
 };
 /** 浮窗的口：给交互内核（它不认识参考窗）。 */
 const pageWindows = {
-  items: () => { const n = referenceHost.count(); return [{ id: REFERENCE_WINDOW_ACTION, label: "参考小窗", icon: "picture-in-picture", hint: n ? `这份文档带着 ${n} 张` : "空的", ...(referenceHost.isOpen() ? { state: "on" as const } : {}) }]; },
+  items: () => { const n = referenceHost.count(); return [{ id: REFERENCE_WINDOW_ACTION, label: uiText("参考小窗", "Reference"), icon: "picture-in-picture", hint: n ? `这份文档带着 ${n} 张` : uiText("空的", "Empty"), ...(referenceHost.isOpen() ? { state: "on" as const } : {}) }]; },
   cursor() { let seen = referenceVersion; return { take: () => { if (seen === referenceVersion) return false; seen = referenceVersion; return true; }, close() {} }; },
   act: (id: string) => { if (id === REFERENCE_WINDOW_ACTION) referenceHost.toggle(); },
   sampling: (on: boolean) => referenceHost.sampling(on),   // 吸管在窗里取色（2026-12-17）
@@ -259,7 +271,7 @@ function seedNewDocument(doc: Document): { activePath: readonly string[] } {
     { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
     { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
     ...newObjectSeed("mesh", ROOT),
-  ], { label: "新的文档" });
+  ], { label: uiText("新的文档", "New project") });
   doc.clearHistory();
   return { activePath: [] };
 }
@@ -487,13 +499,13 @@ const IMPORT_IMAGE = "page.importImage", PASTE_IMAGE = "page.pasteImage";
 const imageImports = openImageImportEntries({ say: (text) => showNotice({ text, level: "error" }) });
 const pageMenu: PageMenuPort = {
   items: () => [
-    { id: IMPORT_IMAGE, label: "导入图片…", icon: "image", tab: "file", tip: "也可以拖进来、粘贴（Ctrl+V）" },
-    { id: PASTE_IMAGE, label: "粘贴图片", icon: "paste", tab: "file", tip: "剪贴板里的图" },
+    { id: IMPORT_IMAGE, label: uiText("导入图片…", "Import image…"), icon: "image", tab: "file", tip: uiText("也可以拖进来、粘贴（Ctrl+V）", "Or drop an image or paste (Ctrl+V)") },
+    { id: PASTE_IMAGE, label: uiText("粘贴图片", "Paste image"), icon: "paste", tab: "file", tip: uiText("剪贴板里的图", "Clipboard image") },
     ...passwordMenuItems().map((x) => ({ ...x, tab: "settings" })),
-    { id: FACTORY_RESET, label: "还原出厂设置…", icon: "trash-can", tab: "settings", sectionBefore: "开发者", hint: "这台设备上的数据清成刚装好的样子" },
-    { id: HELP, label: "使用手册", icon: "help", tab: "help" },
-    { id: DEBUG_LOG, label: "调试日志", icon: "wrench", tab: "help", hint: "复制给开发者" },
-    { id: FORCE_UPDATE, label: "强制更新", icon: "refresh", tab: "help", hint: APP_VERSION.replace(/-\d{4}-\d{2}-\d{2}$/, "") },
+    { id: FACTORY_RESET, label: uiText("还原出厂设置…", "Reset to defaults…"), icon: "trash-can", tab: "settings", sectionBefore: uiText("开发者", "Developer"), hint: uiText("这台设备上的数据清成刚装好的样子", "Clear local data and settings") },
+    { id: HELP, label: uiText("使用手册", "Manual"), icon: "help", tab: "help" },
+    { id: DEBUG_LOG, label: uiText("调试日志", "Debug log"), icon: "wrench", tab: "help", hint: uiText("复制给开发者", "Copy for developers") },
+    { id: FORCE_UPDATE, label: uiText("强制更新", "Force update"), icon: "refresh", tab: "help", hint: APP_VERSION.replace(/-\d{4}-\d{2}-\d{2}$/, "") },
   ],
   cursor() { let seen = passwordMenuVersion(); return { take: () => { const v = passwordMenuVersion(); if (v === seen) return false; seen = v; return true; }, close() {} }; },
   act(id) {
@@ -512,7 +524,7 @@ initDebugLogSheet();
 // PWA 容器的接线（src/app/pwa-shell.ts）：离线壳只在官网注册（开关表的 serviceWorker）；有新版本 = 一条不会自己收的通知带「刷新」；
 //   刷新、强制更新之前先把图库里的那一份落本机（libraryFlush；硬盘上的文件、还没有家的由关页的挽留框和崩溃影子管）。回前台图库那一头的事归 src/app/library.ts 自己听。
 const pwa = initPwaShell({
-  onUpdateAvailable: () => { note("sw", "update available → notice"); showNotice({ id: "update", text: "有新版本", level: "info", actions: [{ label: "刷新", primary: true, onClick: () => { note("sw", "reload requested"); void pwa.reload(); } }] }); },
+  onUpdateAvailable: () => { note("sw", "update available → notice"); showNotice({ id: "update", text: uiText("有新版本", "Update available"), level: "info", actions: [{ label: uiText("刷新", "Refresh"), primary: true, onClick: () => { note("sw", "reload requested"); void pwa.reload(); } }] }); },
   onLog: (m) => note("sw", m),
   onBeforeReload: async () => { note("sw", "reload requested → flush"); await lifecycle.libraryFlush(); },
 });

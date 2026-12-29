@@ -48,6 +48,7 @@
 //   那边说的一句经这里进提示行（提示行只有这里一个说话的）。
 // 画面上的标记（吸附点、引导线、预选、手柄、框选的框）不经这个文件：底座的 base.marks → 交互外围的翻译 periphery/marks.ts → 画风（画面的口，UX 表第 37 件）。
 // 这个文件只管规则；翻译这一类功能在交互外围，把几块装起来在 assembly.ts（user 12-02）。这个文件不 import 那两处。
+import { englishUI, uiText } from "../../controller/ui-language.ts";
 import type { ScreenPlacement } from "../../systems/pointer-frame/index.ts";
 import { MODIFIERS_PAGE } from "./object-sections/modifiers.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
@@ -224,8 +225,8 @@ export interface InteractionKernelDeps {
 const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "shiftKey", "fixed", "popup", "page", "pointerIcon", "pointerBadge", "pointerBlocked", "toolGuard", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "dialog", "document", "windows", "lists", "object", "places", "viewSettings", "mode", "layerPath", "colorPanel"];
 /** 右上角的两个拖柄（可以拖动的控件）。 */
 const VIEW_HANDLES = [
-  { id: "view.pan", label: "平移（按住拖）", icon: "hand" },
-  { id: "view.zoom", label: "缩放：点一下 = 有选区缩放到选区、没有就缩放到这一层；按住上下拖 = 缩放", icon: "zoom", tap: "view.zoomTap" },
+  { id: "view.pan", label: uiText("平移（按住拖）", "Pan (drag)"), icon: "hand" },
+  { id: "view.zoom", label: uiText("缩放：点一下 = 有选区缩放到选区、没有就缩放到这一层；按住上下拖 = 缩放", "Click to frame selection or level. Drag vertically to zoom"), icon: "zoom", tap: "view.zoomTap" },
 ] as const;
 /** 左栏底部快捷工具那一格交回的 id：点了 = 退出快捷工具（UX 表第 40 件）。 */
 const SHORTCUT_TOOL_EXIT = "shortcutTool.exit";
@@ -235,9 +236,9 @@ const OBJECT_POINT_ACTIVE = "object.pointActive", OBJECT_POINT_LAYER = "object.p
 /** 跟着选区的小页上的钮交回的 id 的开头，后面跟着动作的名字。 */
 const PAGE_ITEM = "page:";
 /** 弹窗开着时提示行的按键提示。 */
-const DIALOG_KEYS = [{ keys: "回车", does: "确定" }, { keys: "Esc", does: "取消" }] as const;
+const DIALOG_KEYS = [{ keys: uiText("回车", "Enter"), does: uiText("确定", "OK") }, { keys: "Esc", does: uiText("取消", "Cancel") }] as const;
 /** 工具交的项灰着但没说为什么时写的那一句。 */
-const DISABLED_NO_REASON = "现在用不了";
+const DISABLED_NO_REASON = uiText("现在用不了", "Unavailable");
 /** 键表里「粘贴」落在主视口上的动作名（src/controller/keymap.ts）。 */
 const EDIT_PASTE = "edit.paste";
 
@@ -307,7 +308,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const holding = (): boolean => (base.state.shortcutTool ?? base.state.tool) === EYEDROPPER;
     if (!windowPick) {
       if (done || dialog.now() || fieldDrag.open || base.state.gesture) return;   // 一笔没画完、弹窗开着：不接
-      if (modeNow() !== "paint") { say("绘制模式里才能取颜色"); return; }   // 吸管只在绘制模式里有
+      if (modeNow() !== "paint") { say(uiText("绘制模式里才能取颜色", "Switch to Paint to pick colors")); return; }   // 吸管只在绘制模式里有
       const entered = !holding();
       if (entered) base.enterShortcutTool(EYEDROPPER, at("dragStart"), undefined, "touch");
       windowPick = { entered };
@@ -356,7 +357,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const no = dialog.open(edit, afterDone);
     if (no !== null) { refuse(no); return; }
     lastStep.dismiss(); menus.closeAll();
-    say(`${edit.title}：改参数，画面跟着变`);
+    say((englishUI ? `${edit.title}: Preview changes` : `${edit.title}：改参数，画面跟着变`));
   };
   /** 一格字段正改着、手还没松（set 的 changing）。 */
   let fieldChanging = false;
@@ -565,11 +566,11 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     id: railShortcut(mode, t) ? `${RAIL_SHORTCUT_ITEM}${t}` : `tool:${t}`, label: labelOf(mode, t), icon: toolFace(t).icon,   // 放置表里写着叫快捷工具的变体的那一格（RAIL_SHORTCUT）：点了 = 进 / 退出它的快捷工具
     ...(toolKeyTextOf(t) ? { hint: toolKeyTextOf(t)! } : {}),   // 同一个工具类型的键（界面上写的快捷键的规矩，user 12-02）
     ...(t === held ? { state: "held" as const } : t === shortcut ? { state: "shortcut" as const } : {}),
-    ...(railShortcut(mode, t) ? (registered.has(t) ? {} : { disabled: "还没做" }) : modeTools.has(t) ? {} : { disabled: registered.has(t) ? "只有快捷工具" : "还没做" }),
+    ...(railShortcut(mode, t) ? (registered.has(t) ? {} : { disabled: uiText("还没做", "Not available yet") }) : modeTools.has(t) ? {} : { disabled: registered.has(t) ? uiText("只有快捷工具", "Quick tool only") : uiText("还没做", "Not available yet") }),
   });
   const viewNavigation = (): InteractionDisplay["viewNavigation"] => {
     const c = deps.camera(), r = c.right(), u = c.up(), f = c.forward();
-    return { cube: { drag: { id: "view.orbit", label: "视图方向" }, axisTap: "view.axis:", emptyDoubleTap: "view.toggleProjection",
+    return { cube: { drag: { id: "view.orbit", label: uiText("视图方向", "View orientation") }, axisTap: "view.axis:", emptyDoubleTap: "view.toggleProjection",
       right: [r.x, r.y, r.z], up: [u.x, u.y, u.z], forward: [f.x, f.y, f.z], projection: c.projection, fovY: c.fovY }, handles: VIEW_HANDLES };
   };
   /** 工具仪表盘、马后炮的一格：声明一定是工具选项的三种之一（摆在哪看声明里的 pinned）；交出去就是接口上的字段。 */
@@ -624,7 +625,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     }
     const computed = n.computed.map((f): InteractionField => ({ group: DISCLOSURE_GROUP, key: f.key, def: f.def, value: f.value, readOnly: true }));   // 算出来给人看的几格：自己一节，排在参数下面
     return { n: n.n, title: n.title, sections: [...secs.map((x, i) => ({ id: `dialog:${i}`, title: x.title, fields: x.fields, items: [], note: null })), ...(computed.length ? [{ id: "dialog:computed", title: null, fields: computed, items: [], note: null }] : [])], note: n.note, question: n.question?.text ?? null,
-      confirm: { id: DIALOG_CONFIRM, label: n.question?.yes ?? "确定" }, cancel: { id: DIALOG_CANCEL, label: "取消" } };
+      confirm: { id: DIALOG_CONFIRM, label: n.question?.yes ?? uiText("确定", "OK") }, cancel: { id: DIALOG_CANCEL, label: uiText("取消", "Cancel") } };
   };
   /** 页面这一级递进来、要挂到文档那几项底下的（into = 那一项的 id）。 */
   const pageInto = (id: string): InteractionActionItem[] => (deps.pageMenu?.items() ?? []).filter((x) => x.into === id).map(({ into: _into, tab: _tab, ...x }) => x);
@@ -632,28 +633,28 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const documentDisplay = (): DocumentDisplay => {
     const s = deps.document.state(), key = (a: string) => { const k = keyTextOf(a); return k ? { hint: k } : {}; };
     const says = s.lock === "locked" ? "锁着：在这里改了不会存（「接着改」之后才存得回文件）"
-      : s.home === "file" ? (s.dirty ? "改过还没存回文件（点 = 存）" : "存在本地文件里了")
+      : s.home === "file" ? (s.dirty ? uiText("改过还没存回文件（点 = 存）", "Unsaved changes (click to save)") : uiText("存在本地文件里了", "Saved locally"))
       : s.home === "library" ? (s.dirty ? "改过，还没存进图库（停一会儿会自己存；点 = 现在存）" : s.pushed === false ? "存在这台设备的图库里，还没传上去" : s.pushed ? "存在图库里，传上去了" : "图库里的")
-      : s.blank ? "新的文档，还没存" : s.dirty ? "还没存（点 = 存）" : "存过一份，之后没再改";
+      : s.blank ? uiText("新的文档，还没存", "New project, unsaved") : s.dirty ? uiText("还没存（点 = 存）", "Unsaved (click to save)") : uiText("存过一份，之后没再改", "Saved");
     return {
       name: s.name, state: s.blank ? "blank" : s.dirty ? "dirty" : "saved",
       lock: s.lock, lockFlash: s.lockFlash,
-      door: s.lock === "locked" ? { id: "doc.unlock", label: "接着改", icon: "unlock", hint: "锁着：在这里改了不会存回文件。点一下 = 解开这个文件，管到关掉它、换开别的为止" } : null,
+      door: s.lock === "locked" ? { id: "doc.unlock", label: uiText("接着改", "Continue editing"), icon: "unlock", hint: "锁着：在这里改了不会存回文件。点一下 = 解开这个文件，管到关掉它、换开别的为止" } : null,
       save: { id: "doc.save", label: `${s.name} · ${says}`, icon: "floppy-disk", ...key("doc.save") },
       menuTabs: MENU_TABS,
       menu: [
         ...([
-        ...(s.library !== "off" ? [{ id: "doc.gallery", label: "图库…", icon: "gallery", sectionBefore: s.name }] : []),
-        { id: "doc.new", label: "新建", ...(s.library === "off" ? { sectionBefore: s.name } : {}) },
-        { id: "doc.open", label: "打开…", ...key("doc.open") },
+        ...(s.library !== "off" ? [{ id: "doc.gallery", label: uiText("图库…", "Gallery…"), icon: "gallery", sectionBefore: s.name }] : []),
+        { id: "doc.new", label: uiText("新建", "New"), ...(s.library === "off" ? { sectionBefore: s.name } : {}) },
+        { id: "doc.open", label: uiText("打开…", "Open…"), ...key("doc.open") },
         // 保存不在 ☰ 里：左上角的保存钮、Ctrl+S（照 WeebPaint、写歌；2026-12-10 user「文件菜单太乱」）
-        ...(s.library === "attached" && s.home !== "library" && !s.blank ? [{ id: "doc.into_gallery", label: "存进图库" }] : []),
-        { id: EXPORT_MENU, label: "导出…", icon: "export", children: [{ id: "doc.export_copy", label: "一份副本（.catsup）", tip: "整份文件另存一份下载下来；开着的这一份不换家" }, ...pageInto(EXPORT_MENU)] },
-        { id: "doc.rename", label: "改名…" },
-        ...(s.lock === "locked" ? [{ id: "doc.unlock", label: "接着改", icon: "unlock", sectionBefore: "" }, ...(s.versions ? [{ id: "doc.unlock_with_version", label: "存一版再改" }] : [])] : s.lock === "unlocked" ? [{ id: "doc.lock", label: "锁上（先不改了）", icon: "lock", sectionBefore: "" }] : []),
-        ...(s.revertable ? [{ id: "doc.revert", label: "回到文件的样子…", tip: "重读文件，内存里改的丢掉" }] : []),
-        ...(s.versions ? [{ id: "doc.save_version", label: "存一版", tip: "同一个夹里复制一份，锁着" }] : []),
-        ...(s.crypt === "sealed" ? [{ id: "doc.decrypt", label: "解除加密…", icon: "unlock", tip: "变回明文" }] : s.crypt === "plain" && !s.blank ? [{ id: "doc.encrypt", label: "加密保护…", icon: "lock", tip: "整个图库一个口令；7-Zip 也能开" }] : []),
+        ...(s.library === "attached" && s.home !== "library" && !s.blank ? [{ id: "doc.into_gallery", label: uiText("存进图库", "Save to gallery") }] : []),
+        { id: EXPORT_MENU, label: uiText("导出…", "Export…"), icon: "export", children: [{ id: "doc.export_copy", label: uiText("一份副本（.catsup）", "Download a copy (.catsup)"), tip: uiText("整份文件另存一份下载下来；开着的这一份不换家", "Download a copy and keep editing this project") }, ...pageInto(EXPORT_MENU)] },
+        { id: "doc.rename", label: uiText("改名…", "Rename…") },
+        ...(s.lock === "locked" ? [{ id: "doc.unlock", label: uiText("接着改", "Continue editing"), icon: "unlock", sectionBefore: "" }, ...(s.versions ? [{ id: "doc.unlock_with_version", label: uiText("存一版再改", "Save version and edit") }] : [])] : s.lock === "unlocked" ? [{ id: "doc.lock", label: uiText("锁上（先不改了）", "Lock"), icon: "lock", sectionBefore: "" }] : []),
+        ...(s.revertable ? [{ id: "doc.revert", label: uiText("回到文件的样子…", "Revert…"), tip: uiText("重读文件，内存里改的丢掉", "Reload the saved file and discard changes") }] : []),
+        ...(s.versions ? [{ id: "doc.save_version", label: uiText("存一版", "Save version"), tip: "同一个夹里复制一份，锁着" }] : []),
+        ...(s.crypt === "sealed" ? [{ id: "doc.decrypt", label: uiText("解除加密…", "Remove encryption…"), icon: "unlock", tip: "变回明文" }] : s.crypt === "plain" && !s.blank ? [{ id: "doc.encrypt", label: uiText("加密保护…", "Encrypt…"), icon: "lock", tip: "整个图库一个口令；7-Zip 也能开" }] : []),
         ] as InteractionActionItem[]).map((x) => ({ ...x, tab: "file" })),
         ...(deps.pageMenu?.items() ?? []).filter((x) => !x.into),
       ],
@@ -681,11 +682,11 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       : [{ id: "fixed", pinned: items(RAIL_FIXED[mode] ?? []), pool: items(fold), budget: fold.length, room: fold.length, fill: true }];
     const shown: Omit<InteractionDisplay, "colorPanel"> = {
       rail,
-      shortcutTool: shortcut && !railShortcut(mode, shortcut) ? { ...toolItem(mode, shortcut, st.tool, shortcut), id: SHORTCUT_TOOL_EXIT, hint: "快捷工具；点一下 = 退出" } : null,   // 左栏底部那一格（UX 表第 40 件）；栏上有自己那一格的（RAIL_SHORTCUT）在原格画空心，底部不另长
+      shortcutTool: shortcut && !railShortcut(mode, shortcut) ? { ...toolItem(mode, shortcut, st.tool, shortcut), id: SHORTCUT_TOOL_EXIT, hint: uiText("快捷工具；点一下 = 退出", "Click to exit quick tool") } : null,   // 左栏底部那一格（UX 表第 40 件）；栏上有自己那一格的（RAIL_SHORTCUT）在原格画空心，底部不另长
       shiftKey: (() => { const does = base.shiftMeaning(); return does === null ? null : { does }; })(),   // 屏幕上的 Shift 钮（2026-12-11）：意思照工具声明（底座 shiftMeaning）
       fixed: [
-        { id: "undo", label: "撤销", ...(doc.canUndo() ? {} : { disabled: "没有可撤销的" }) },
-        { id: "redo", label: "重做", ...(doc.canRedo() ? {} : { disabled: "没有可重做的" }) },
+        { id: "undo", label: uiText("撤销", "Undo"), ...(doc.canUndo() ? {} : { disabled: uiText("没有可撤销的", "Nothing to undo") }) },
+        { id: "redo", label: uiText("重做", "Redo"), ...(doc.canRedo() ? {} : { disabled: uiText("没有可重做的", "Nothing to redo") }) },
       ],
       popup: popup ? { ...popup.shown, pin: popup.anchor ? null : pinOf(popup.at, 0), anchor: popup.anchor } : null,
       page: st.page ? { pin: pinOf(st.page.pin.center, st.page.pin.radius, st.page.pin.extent), side: st.page.side ?? "right-above", items: st.page.items.map((it) => { const key = it.hint ?? (it.action && !it.action.startsWith("gesture.") ? keyTextOf(it.action) : null); return { id: `${PAGE_ITEM}${it.id}`, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(key ? { hint: key } : {}) }; }) } : null,
@@ -884,7 +885,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     base.confirm();   // ⑥
   };
   const cancel = (e: ConfirmCancelInput): void => {
-    if (fieldDrag.open) { fieldDrag.cancel(); say("取消了"); stale = true; return; }
+    if (fieldDrag.open) { fieldDrag.cancel(); say(uiText("取消了", "Canceled")); stale = true; return; }
     if (dialog.now()) { say(dialog.cancel()); stale = true; return; }   // ⓪ 弹窗开着：取消 = 像没做过
     if (menus.escape()) { stale = true; return; }   // ②
     if (!base.state.gesture && base.state.guard) { base.dismissGuard(); stale = true; return; }   // ②½ 工具护栏亮着（绘制工单第 21 刀）：取消只收它

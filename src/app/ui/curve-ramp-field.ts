@@ -3,16 +3,17 @@
 //   ① 界面上的字，用词照画画软件；② 值的写法（一串字，src/controller/curve-ramp-values.ts）和库的数据之间来回；③ 下拉的皮照窗里别的下拉。
 // 交回的和库的零件同一种写法（库的 value-control：el、update、dispose，交值带「手还没松」），只是值换成了一串字。只是换了点着的那一个 = 不交值；「一帧最多交一次」归预制块的宿主。
 //   2026-12-16 Claude Opus 5.5（UI 预制件工单第 5 刀）：库的 0.9.8 起编辑器自己留一份值，这里不再拿着库的数据。
+import { uiText } from "../../controller/ui-language.ts";
 import { hexToRgba8, mountCurveEditor, mountRampEditor, type AnimCurve, type ColorRamp, type CurveEditorText, type Keyframe, type RampEditorText, type RampInterp, type RampSpace, type ValueControl, type ValueControlOpts } from "@internal/workbench-elements";
 import { readCurve, readRamp, writeCurve, writeRamp } from "../../controller/curve-ramp-values.ts";
 
 const CURVE_TEXT: CurveEditorText = {
-  tangent: "切线", modes: { clampedAuto: "自动（不过冲）", auto: "自动", free: "自由", flat: "水平", linear: "直线", constant: "阶跃" },
-  broken: "断开", weighted: "加权", reset: "复位", addKey: "加点", removeKey: "删点",
+  tangent: "切线", modes: { clampedAuto: "自动（不过冲）", auto: uiText("自动", "Auto"), free: uiText("自由", "Free"), flat: "水平", linear: uiText("直线", "Straight"), constant: "阶跃" },
+  broken: "断开", weighted: "加权", reset: uiText("复位", "Reset"), addKey: "加点", removeKey: "删点",
 };
 const RAMP_TEXT: RampEditorText = {
-  interp: "插值", interps: { linear: "线性", constant: "阶跃", ease: "缓和" }, space: "色彩空间", spaces: { srgb: "sRGB", oklab: "OKLab" },
-  flip: "翻转", addStop: "加色标", removeStop: "删色标", position: "位置",
+  interp: "插值", interps: { linear: uiText("线性", "Linear"), constant: "阶跃", ease: "缓和" }, space: "色彩空间", spaces: { srgb: "sRGB", oklab: "OKLab" },
+  flip: "翻转", addStop: "加色标", removeStop: "删色标", position: uiText("位置", "Position"),
 };
 const SELECT_CLASS = "strip-select cu-select-field";
 

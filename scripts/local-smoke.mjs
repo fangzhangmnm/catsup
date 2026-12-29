@@ -17,7 +17,7 @@ const t = tally("local-smoke");
 t.check("文件夹里没有 dist/（主程序内联在 index.html 里）", !existsSync(join(DIR, "dist")));
 const browser = await chromium.launch(LAUNCH);
 try {
-  const ctx = await browser.newContext({ acceptDownloads: true, viewport: { width: 1240, height: 840 } });
+  const ctx = await browser.newContext({ locale: "zh-CN", acceptDownloads: true, viewport: { width: 1240, height: 840 } });
   await ctx.addInitScript(() => { delete window.showSaveFilePicker; delete window.showOpenFilePicker; });   // 系统的框无头里点不了
   const net = []; ctx.on("request", (r) => { if (!/^(file|data|blob):/.test(r.url())) net.push(r.url()); });
   const errs = [];
@@ -53,7 +53,7 @@ try {
   await again.close({ runBeforeUnload: false });
 
   // 存不住的浏览器（装成读本机键值就抛错，双击打开的 Safari 是这样）
-  const ctx2 = await browser.newContext({ viewport: { width: 1240, height: 840 } });
+  const ctx2 = await browser.newContext({ locale: "zh-CN", viewport: { width: 1240, height: 840 } });
   await ctx2.addInitScript(() => { Object.defineProperty(window, "localStorage", { configurable: true, get() { throw new DOMException("denied", "SecurityError"); } }); });
   const p2 = await ctx2.newPage(); p2.on("pageerror", (e) => errs.push(e.message)); await p2.goto(URL_); await ready(p2); await p2.waitForTimeout(500);
   const off = (await notices(p2)).find((x) => x.text.includes("存不住"));
@@ -61,7 +61,7 @@ try {
   await ctx2.close();
 
   // 加密的一份（7-Zip 从旁边的 .data.js 载）
-  const fresh = async () => { const c = await browser.newContext({ acceptDownloads: true, viewport: { width: 1240, height: 840 } });
+  const fresh = async () => { const c = await browser.newContext({ locale: "zh-CN", acceptDownloads: true, viewport: { width: 1240, height: 840 } });
     await c.addInitScript(() => { delete window.showSaveFilePicker; delete window.showOpenFilePicker; });
     c.on("request", (r) => { if (!/^(file|data|blob):/.test(r.url())) net.push(r.url()); });
     const p = await c.newPage(); p.on("pageerror", (e) => errs.push(e.message)); await p.goto(URL_); await ready(p); await p.waitForTimeout(500); return { page: p, f: p, close: () => c.close() }; };

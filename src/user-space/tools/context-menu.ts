@@ -15,6 +15,7 @@
 //   · 灰着的（disabled）不出（user 12-02「灰色的可以不要」）。
 //   · 项上的键 = 同一个工具类型的快捷键，交互的模态不一样也写（user 12-02：「同一个class还是显示快捷键吧，快捷键发现还是做，即使交互的模态不一样」）。
 // 键只从键表查（keyTextOf），不手抄。这里不跑命令、不读文档；做不成由交互内核的同一个门说一句。
+import { uiText } from "../../controller/ui-language.ts";
 import { keyTextOf, mouseKeyText } from "../../controller/keymap.ts";
 import type { ContextBand, ContextCell, ContextFingerprint, ContextPopup, ContextTarget, SelectionWindowItem, ToolCtx } from "./tool.ts";
 
@@ -109,12 +110,12 @@ const ROW = new Map(CONTEXT_TABLE.map((r) => [r.id, r]));
  *   全都出现时最多 2 + 2 + 2 + 2 + 3 = 11 行（这一层只在空处出，那时部件栏不出；修改器栏 2026-12-15 从 1 行改成 2 行）。
  */
 const BAND: Record<Band, { readonly title: string; readonly more: string; readonly rows: number }> = {
-  edit: { title: "编辑", more: "更多编辑", rows: 2 },
-  part: { title: "部件", more: "更多部件", rows: 2 },
-  parent: { title: "父子和原点", more: "更多父子和原点", rows: 2 },
-  modifier: { title: "修改器", more: "更多修改器", rows: 2 },   // 2026-12-15 平滑工单第 5 刀加「着色 ›」之后五格，一行放不下
-  select: { title: "选择", more: "更多选择", rows: 3 },
-  layer: { title: "这一层", more: "更多", rows: 2 },
+  edit: { title: uiText("编辑", "Edit"), more: uiText("更多编辑", "More edits"), rows: 2 },
+  part: { title: uiText("部件", "Component"), more: uiText("更多部件", "More component actions"), rows: 2 },
+  parent: { title: uiText("父子和原点", "Parenting and origin"), more: uiText("更多父子和原点", "More parenting options"), rows: 2 },
+  modifier: { title: uiText("修改器", "Modifiers"), more: uiText("更多修改器", "More modifiers"), rows: 2 },   // 2026-12-15 平滑工单第 5 刀加「着色 ›」之后五格，一行放不下
+  select: { title: uiText("选择", "Select"), more: uiText("更多选择", "More selections"), rows: 3 },
+  layer: { title: uiText("这一层", "Current level"), more: uiText("更多", "More"), rows: 2 },
 };
 const BAND_ORDER: readonly Band[] = ["edit", "part", "parent", "modifier", "select", "layer"];
 const FRONT: Record<ContextTarget, Band> = { element: "edit", child: "part", self: "layer" };
@@ -124,17 +125,17 @@ const COLS = 4;
 export function baseContextItems(ctx: ToolCtx, on: ContextTarget): SelectionWindowItem[] {
   const lp = ctx.layerPath, sel = ctx.selection;
   const any = on !== "self" || sel.point.length + sel.edge.length + sel.face.length > 0 || ctx.scene.selected.length > 0;
-  const out: SelectionWindowItem[] = any ? [{ id: "delete", label: "删除", hint: keyTextOf("delete"), action: "delete" }] : [];
+  const out: SelectionWindowItem[] = any ? [{ id: "delete", label: uiText("删除", "Delete"), hint: keyTextOf("delete"), action: "delete" }] : [];
   if (on === "child") {
     // 弹之前点中的那个孩子已经成为 Active Selection（没选着 = 先只选它；选着 = 设成 Active）：「进到里面」进的就是它，动作名里不带参数
-    out.push({ id: "enter", label: "进到里面", action: "layer.enterActive" }, { id: "hide", label: "藏起", hint: keyTextOf("hide"), action: "hide" });
-    out.push({ id: "objectSettings", label: "物件设置", action: "object.pointActive" });   // 同一条路：盯着的是 Active 的那一份
+    out.push({ id: "enter", label: uiText("进到里面", "Enter"), action: "layer.enterActive" }, { id: "hide", label: uiText("藏起", "Hide"), hint: keyTextOf("hide"), action: "hide" });
+    out.push({ id: "objectSettings", label: uiText("物件设置", "Object settings"), action: "object.pointActive" });   // 同一条路：盯着的是 Active 的那一份
   }
   if (on === "self") {
-    out.push({ id: "add", label: "添加", hint: keyTextOf("create.menu"), action: "create.menu" });
-    if (lp.length) out.push({ id: "up", label: "退一层", hint: keyTextOf("cancel"), action: "layer.up" });
-    out.push({ id: "showAll", label: "全部显示", hint: keyTextOf("show.all"), action: "show.all" }, { id: "zoomAll", label: "缩放到全部", hint: keyTextOf("view.zoomExtents"), action: "view.zoomExtents" });
-    out.push({ id: "layerSettings", label: "物件设置", action: "object.pointLayer" });
+    out.push({ id: "add", label: uiText("添加", "Add"), hint: keyTextOf("create.menu"), action: "create.menu" });
+    if (lp.length) out.push({ id: "up", label: uiText("退一层", "Go up"), hint: keyTextOf("cancel"), action: "layer.up" });
+    out.push({ id: "showAll", label: uiText("全部显示", "Show all"), hint: keyTextOf("show.all"), action: "show.all" }, { id: "zoomAll", label: uiText("缩放到全部", "Frame all"), hint: keyTextOf("view.zoomExtents"), action: "view.zoomExtents" });
+    out.push({ id: "layerSettings", label: uiText("物件设置", "Object settings"), action: "object.pointLayer" });
   }
   return out;
 }

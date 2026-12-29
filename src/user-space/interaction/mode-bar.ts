@@ -4,6 +4,7 @@
 // 2026-12-14（绘制工单第 33 刀）：paint target 那一格拿掉了——paint target 改由大纲窗的图层页点着的 image 定（lists/paint-layers.ts），
 //   自动 / 手动 UV 的披露挪到工具仪表盘上一格只读的读数（paint-uv-readout.ts）。
 // 每样知识的主人：有哪几个模式、存着的样子 = 工作台的键（../workbench/keys.ts 的 MODE、EDIT_MODES）；这个文件只把它排成一格给界面、把点了的那一项写回工作台。
+import { englishUI, uiText } from "../../controller/ui-language.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { EDIT_MODES, MODE, type EditMode } from "../workbench/keys.ts";
@@ -15,8 +16,8 @@ import { MODE_ITEM, type ModeDisplay } from "./ui-interface.ts";
 /** picksOwnElements = 这个模式里拾取（点选、预选、框选）拾不拾正在编辑的这一层自己的点、边、面：自由建模拾；绘制不拾，绘制里的选择只用来层级导航
  *  （选部件、双击进出；user 12-14「现在选择只是用来层级导航的，等以后做了face mask的时候再加图元的选择」）。组装的那一处照它递给工具的底座。 */
 export const MODE_FACES: { readonly [m in EditMode]: { readonly label: string; readonly icon: string; readonly tip: string; readonly tool: string; readonly picksOwnElements: boolean } } = {
-  freeform: { label: "自由建模", icon: "kind-mesh", tip: "点、边、面", tool: "select", picksOwnElements: true },
-  paint: { label: "绘制", icon: "pencil", tip: "在模型上画：画笔画在大纲窗图层页点着的那一层", tool: "paint_pen", picksOwnElements: false },
+  freeform: { label: uiText("自由建模", "Freeform"), icon: "kind-mesh", tip: uiText("点、边、面", "Vertices, edges and faces"), tool: "select", picksOwnElements: true },
+  paint: { label: uiText("绘制", "Paint"), icon: "pencil", tip: uiText("在模型上画：画笔画在大纲窗图层页点着的那一层", "Paint directly on the active layer of your model"), tool: "paint_pen", picksOwnElements: false },
 };
 /** 进模式时这一刻用不了默认那一把（工具的前提不满足，比如这一层没有画布）时拿的那一把（user 12-14：进绘制模式红叉的笔不好看，「还是默认还是选择工具」）。 */
 export const TOOL_WHEN_DEFAULT_BLOCKED = "select";
@@ -55,7 +56,7 @@ export function openModeBar(d: ModeBarDeps): ModeBar {
       if (id.startsWith(MODE_ITEM)) {
         const m = id.slice(MODE_ITEM.length) as EditMode;
         if (!EDIT_MODES.includes(m)) return false;
-        if (m !== modeNow()) { wb.appState.set(MODE, m, scene); d.pickTool(toolOnEntering(m, d.premise)); d.say(`进了${MODE_FACES[m].label}模式`); }
+        if (m !== modeNow()) { wb.appState.set(MODE, m, scene); d.pickTool(toolOnEntering(m, d.premise)); d.say((englishUI ? `${MODE_FACES[m].label} mode` : `进了${MODE_FACES[m].label}模式`)); }
         return true;
       }
       return false;

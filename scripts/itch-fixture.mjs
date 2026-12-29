@@ -28,7 +28,7 @@ const { chromium } = loadPlaywright();
 const t = tally("itch-fixture");
 const browser = await chromium.launch(LAUNCH);
 try {
-  const ctx = await browser.newContext({ acceptDownloads: true, viewport: { width: 1240, height: 840 } });
+  const ctx = await browser.newContext({ locale: "zh-CN", acceptDownloads: true, viewport: { width: 1240, height: 840 } });
   const net = []; ctx.on("request", (r) => net.push(r.url()));
   await ctx.route((u) => !/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(u.href) && !/^(data|blob):/.test(u.href), (r) => r.abort());
   const frameOf = async (page) => { for (let i = 0; i < 100; i++) { const f = page.frames().find((x) => x.url().includes(`127.0.0.1:${P2}`)); if (f) return f; await page.waitForTimeout(100); } throw new Error("框没出来"); };
@@ -67,7 +67,7 @@ try {
   t.check("没注册离线壳", s.sw === 0, `${s.sw} 个`);
 
   // 加密的一份（7-Zip 是包里自带的）
-  await sealedRoundTrip(t, async () => { const c = await browser.newContext({ acceptDownloads: true, viewport: { width: 1240, height: 840 } });
+  await sealedRoundTrip(t, async () => { const c = await browser.newContext({ locale: "zh-CN", acceptDownloads: true, viewport: { width: 1240, height: 840 } });
     c.on("request", (r) => net.push(r.url())); const p = await c.newPage(); p.on("pageerror", (e) => errs.push(e.message)); await p.goto(`http://localhost:${P1}/`); const fr = await frameOf(p); await ready(fr); await p.waitForTimeout(500); return { page: p, f: fr, close: () => c.close() }; });
 
   // 改过没存关页：挽留框弹不弹（如实记）

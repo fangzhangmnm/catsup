@@ -3,6 +3,7 @@
 //   物体编辑模式，右键（共同关注的子集）」）。原来在 ☰ 下面那一行（on-screen-keys.ts，2026-12-11）。
 // 点了交给 tapKey（壳接到输入模块，交成右键音位），不经交互内核的 act；哪把工具里都有意思，给了 tapKey 就常露。
 // 给不给 tapKey 由壳照「这台设备有没有触屏」定（user 12-11「这个和shift都是只有触屏的时候才会有的」），这里不认设备。没给 = 不摆。
+import { uiText } from "../../controller/ui-language.ts";
 import { mountOnScreenKeyRow } from "../../app/ui/on-screen-key-row.ts";
 import type { AdapterPart } from "./part.ts";
 
@@ -14,6 +15,6 @@ export function menuKeyPart(after: HTMLElement, tapKey?: (key: "menu") => void):
   const host = document.createElement("span"); host.className = "hud-menu-key";
   after.after(host);
   const row = mountOnScreenKeyRow(host, { latch: () => {}, tap: (id) => { if (id === MENU) tapKey("menu"); } });
-  row.set({ tap: { id: MENU, label: "右键", icon: "more", title: "点一下 = 右键（在最后点过的地方弹菜单；手势里和右键一样）" } });
+  row.set({ tap: { id: MENU, label: uiText("右键", "Right click"), icon: "more", title: "点一下 = 右键（在最后点过的地方弹菜单；手势里和右键一样）" } });
   return { sync() {}, close() { row.close(); host.remove(); } };
 }

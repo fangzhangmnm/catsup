@@ -3,6 +3,7 @@
 // edited 2026-12-28 by Claude Code（首发工单第 3 刀）：正文按现在的程序重写，中文、英文各一份，同一张面板里切换。
 //   正文 = handbook.ts；快捷键表从键表 src/controller/keymap.ts 现算，不手抄（英文的说明 = handbook-keys-en.ts）。
 //   老手册的正文（src/app/readme-docs.ts）讲的是老程序，新程序不 import 它。
+import { uiLanguage } from "../controller/ui-language.ts";
 // 快捷键表只列现在按得响的：现在没有的层（镜像会话、步行）、两个模式里都轮不到的（硬表面那一条 X）、按了只会说「还没做」的，都不出。
 // 一开始出哪种语言照浏览器的语言；换过之后这一页记着，刷新重来，不存。
 import { ALL_LAYERS, evtOfChord, keyDocs, resolveKey, resolvePhoneme, type Binding, type KeyContext, type KeyDocWords, type Layer } from "../controller/keymap.ts";
@@ -64,7 +65,7 @@ export function handbookHtml(lang: HandbookLang): string {
 export function initHelpSheet(): () => void {
   const at = (id: string): HTMLElement => document.getElementById(id)!;
   const sheet = at("helpSheet"), body = at("helpBody"), title = at("helpTitle"), langBtn = at("helpLang"), closeBtn = at("helpClose");
-  let lang: HandbookLang = /^zh\b/i.test(navigator.language) ? "zh" : "en";
+  let lang: HandbookLang = uiLanguage(navigator.language);
   const render = (): void => {
     const f = FACE[lang], other: HandbookLang = lang === "zh" ? "en" : "zh";
     title.textContent = f.title; langBtn.textContent = f.other; langBtn.lang = FACE[other].tag; closeBtn.title = f.close;
