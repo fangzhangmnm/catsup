@@ -11,8 +11,9 @@ import { type AuxLayers, type AuxPass, auxPassOf, setMatColor } from "./overlay-
 const rgb = (hex: number): [number, number, number] => [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];   // 原样 sRGB 数值（ShaderMaterial 不做色彩空间换算）
 
 const pointKey = (it: OverlayPoints): string => `${it.sizePx}|${it.shape}|${it.pull}|${it.color}|${it.depth}|${it.alpha ?? 1}`;
-/** 点的材质（自带坐标的点、照一份摆放画的点（placement-overlay.ts）共用这一份；color = null = 每点自己带颜色）。 */
-export function pointMaterial(it: Pick<OverlayPoints, "sizePx" | "shape" | "pull" | "depth" | "alpha" | "color">): any {
+/** 点的材质（自带坐标的点、照一份摆放画的点（placement-overlay.ts）共用这一份；color = null = 每点自己带颜色）。
+ *  occludedAlpha = 只画被挡住的那些（深度大于才画）、涂这么浓；只有整组一色的有。 */
+export function pointMaterial(it: Pick<OverlayPoints, "sizePx" | "shape" | "pull" | "depth" | "alpha" | "color">, occludedAlpha?: number): any {
   const depthTest = it.depth !== "through";
   if (it.color === null) {
     return new THREE.ShaderMaterial({
@@ -24,8 +25,9 @@ export function pointMaterial(it: Pick<OverlayPoints, "sizePx" | "shape" | "pull
   const [r, g, b] = rgb(it.color), pull = (it.pull ?? 1).toFixed(6);   // 着色器里要写成小数：整数 1 乘浮点数编译不过
   return new THREE.ShaderMaterial({
     uniforms: { uColor: { value: new THREE.Vector3(r, g, b) }, uSize: { value: it.sizePx } }, depthTest,
+    ...(occludedAlpha !== undefined ? { depthFunc: THREE.GreaterDepth, depthWrite: false, transparent: true } : {}),
     vertexShader: `uniform float uSize; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); if (projectionMatrix[3][3] > 0.5) mv.z *= ${pull}; else mv.xyz *= ${pull}; gl_Position = projectionMatrix * mv; gl_PointSize = uSize; }`,
-    fragmentShader: `uniform vec3 uColor; void main(){ vec2 d = ${it.shape !== "round" ? "abs(gl_PointCoord - 0.5); if (max(d.x, d.y) > 0.5)" : "gl_PointCoord - 0.5; if (dot(d, d) > 0.25)"} discard; gl_FragColor = vec4(${it.shape === "hollow" ? "max(d.x, d.y) < 0.1667 ? 1.0 - step(0.5, uColor) : uColor" : "uColor"}, 1.0); }`,
+    fragmentShader: `uniform vec3 uColor; void main(){ vec2 d = ${it.shape !== "round" ? "abs(gl_PointCoord - 0.5); if (max(d.x, d.y) > 0.5)" : "gl_PointCoord - 0.5; if (dot(d, d) > 0.25)"} discard; gl_FragColor = vec4(${it.shape === "hollow" ? "max(d.x, d.y) < 0.1667 ? 1.0 - step(0.5, uColor) : uColor" : "uColor"}, ${(occludedAlpha ?? 1).toFixed(3)}); }`,
   });
 }
 function markerGeometry(geom: MarkerGeom): any {

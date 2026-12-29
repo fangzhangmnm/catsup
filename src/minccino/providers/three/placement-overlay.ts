@@ -22,7 +22,7 @@
 // 走小图的画风里，排在后处理之后 / 原分辨率那两遍（接口工单第 9 刀，2026-12-16 Claude Opus 5.5）：面、边、点都能画，颜色一律照给的 sRGB 写（小图里那个「比给的暗」的老毛病只留在跟内容一起画的那一遍）。
 //   原分辨率那一遍画在画布上，1 像素线太细：edges all 的边画成粗线、照外轮廓那么粗，软边不在里面（软边另有自己的一项）。不走小图的画风本来就画在画布上，三遍一个样子。
 //   edges content 只有跟内容一起画的。
-// occludedAlpha：同一份几何再挂一个节点，材质换成「深度大于才画、半透明」的那一份。
+// occludedAlpha：同一份几何再挂一个节点，材质换成「深度大于才画、半透明」的那一份。边、点都有（点 2026-12-28 Claude Code 加的）。
 // 点：全部（共用内容那份点几何）或者某几行（属性共享、自己的索引）。
 import * as THREE from "three";
 import { contourLineMaterial, gpuLineFlag } from "./contour-line-material.ts";
@@ -90,7 +90,7 @@ export interface PlacementHost {
   readonly under: { readonly uUnder: { value: any }; readonly uDark: { value: any }; readonly uLight: { value: any } };
 }
 
-interface Entry { obj: any; /** 被挡住的那一段的节点（occludedAlpha；几何和 obj 共用）。 */ back: any | null; root: any; kind: string; /** 自己建的几何（要放掉的）；共用内容的 = null。 */ own: any | null; /** 自己的索引、属性是源几何的。 */ shared: boolean; src: any; key: string; pass: AuxPass }
+interface Entry { obj: any; /** 被挡住的那一段的节点（occludedAlpha；几何和 obj 共用）。 */ back: any | null; root: any; kind: string; /** 自己建的几何（要放掉的）；共用内容的 = null。 */ own: any | null; /** 被挡住的点踢掉了几个时自己的那一份索引（属性是源几何的）；没踢 = null，和 obj 共用。 */ backOwn: { geo: any; src: any; key: string } | null; /** 自己的索引、属性是源几何的。 */ shared: boolean; src: any; key: string; pass: AuxPass }
 /** 一项点了名的边：哪几段。rows、aroundFaces 还是那两个对象、那份几何没换 = 不重算；gen = 重算过就变（下面的项拿它当键）。 */
 interface Named { rows: OverlayPlacementEdges["rows"]; around: OverlayPlacementEdges["aroundFaces"]; src: any; segs: readonly number[]; gen: number }
 type Lines = PoolGeometry["lines"]["attributes"];
@@ -177,7 +177,8 @@ export class PlacementOverlayDrawer {
     if (e.shared) for (const name of Object.keys(e.own.attributes)) e.own.deleteAttribute(name);
     e.own.dispose(); e.own = null;
   }
-  private drop(e: Entry): void { e.obj.parent?.remove(e.obj); e.back?.parent?.remove(e.back); this.dropOwn(e); }
+  private drop(e: Entry): void { e.obj.parent?.remove(e.obj); e.back?.parent?.remove(e.back); this.dropOwn(e); this.dropBackOwn(e); }
+  private dropBackOwn(e: Entry): void { if (!e.backOwn) return; e.backOwn.geo.deleteAttribute("position"); e.backOwn.geo.dispose(); e.backOwn = null; }
   /** 这一项的节点：没有、换了一种、那份摆放的 root 换了 = 重建。 */
   private entry(it: OverlayOfPlacement, kind: string, on: PlacementOnGpu, make: () => any): Entry {
     let e = this.objs.get(it.id);
@@ -185,7 +186,7 @@ export class PlacementOverlayDrawer {
     if (!e) {
       const obj = make(); obj.frustumCulled = false; obj.visible = false;
       on.root.add(obj);
-      e = { obj, back: null, root: on.root, kind, own: null, shared: false, src: null, key: "\u0000", pass: "main" };
+      e = { obj, back: null, backOwn: null, root: on.root, kind, own: null, shared: false, src: null, key: "\u0000", pass: "main" };
       this.objs.set(it.id, e);
     }
     e.pass = auxPassOf(it); e.obj.layers.set(this.layers[e.pass]);
@@ -199,7 +200,7 @@ export class PlacementOverlayDrawer {
     for (const it of items) {
       const on = this.host.placement(it.placement);
       if (!on) continue;
-      if (it.kind === "placement_faces" ? this.syncFaces(it, on) : it.kind === "placement_points" ? this.syncPoints(it, on, mainPx, nativePx) : it.edges === "content" ? this.syncLineCover(it, on, styled) : this.syncEdges(it, on, items, styled)) seen.add(it.id);
+      if (it.kind === "placement_faces" ? this.syncFaces(it, on) : it.kind === "placement_points" ? this.syncPoints(it, on, items, mainPx, nativePx) : it.edges === "content" ? this.syncLineCover(it, on, styled) : this.syncEdges(it, on, items, styled)) seen.add(it.id);
     }
     for (const id of [...this.named.keys()]) if (!seen.has(id)) this.named.delete(id);
     for (const [id, e] of [...this.objs]) if (!seen.has(id)) { this.drop(e); this.objs.delete(id); }
@@ -308,7 +309,21 @@ export class PlacementOverlayDrawer {
     return true;
   }
 
-  private syncPoints(it: OverlayPlacementPoints, on: PlacementOnGpu, mainPx: number, nativePx: number): boolean {
+  /** 被挡住的点画哪一份几何：排在上面的、点了名的项画着的点踢掉（半透明的不叠着画两遍）；没有要踢的 = 和没挡住的同一份。 */
+  private backPoints(e: Entry, it: OverlayPlacementPoints, on: PlacementOnGpu, items: readonly OverlayOfPlacement[]): any {
+    const at = items.indexOf(it), above = items.filter((o, i): o is OverlayPlacementPoints => o.kind === "placement_points" && o !== it && !!o.rows && o.occludedAlpha !== undefined && o.placement.pool === it.placement.pool && o.placement.id === it.placement.id
+      && ((o.layer ?? 0) > (it.layer ?? 0) || ((o.layer ?? 0) === (it.layer ?? 0) && i > at)));
+    if (!above.length) { this.dropBackOwn(e); return e.obj.geometry; }
+    const src = on.points!.geo, key = `${e.key}|${above.map((o) => Array.from(o.rows!).join(",")).join(";")}`;
+    if (e.backOwn && e.backOwn.src === src && e.backOwn.key === key) return e.backOwn.geo;
+    this.dropBackOwn(e);
+    const off = new Set(above.flatMap((o) => on.cells(Array.from(o.rows!)))), mine: ArrayLike<number> = e.obj.geometry.index?.array ?? { length: src.attributes.position.count };
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", src.attributes.position);   // 属性共享，不拷
+    geo.setIndex(new THREE.BufferAttribute(new Uint32Array(Array.from(mine, (c, i) => c ?? i).filter((c) => !off.has(c))), 1)); geo.boundingSphere = src.boundingSphere;
+    e.backOwn = { geo, src, key };
+    return geo;
+  }
+  private syncPoints(it: OverlayPlacementPoints, on: PlacementOnGpu, items: readonly OverlayOfPlacement[], mainPx: number, nativePx: number): boolean {
     const P = on.points;
     if (!P) return false;
     const e = this.entry(it, "points", on, () => new THREE.Points(P.geo, undefined));
@@ -327,6 +342,13 @@ export class PlacementOverlayDrawer {
       e.src = P.geo; e.key = key;
     }
     e.obj.material = mat; e.obj.renderOrder = it.layer ?? 0; e.obj.visible = true;
+    if (it.occludedAlpha !== undefined) {
+      const bk = `${mk}|occluded ${it.occludedAlpha}`;
+      let back = this.ptMats.get(bk); if (!back) { back = pointMaterial(it, it.occludedAlpha); this.ptMats.set(bk, back); }
+      back.uniforms.uSize.value = mat.uniforms.uSize.value;
+      if (!e.back) { e.back = new THREE.Points(e.obj.geometry, undefined); e.back.frustumCulled = false; on.root.add(e.back); }
+      e.back.geometry = this.backPoints(e, it, on, items); e.back.material = back; e.back.renderOrder = e.obj.renderOrder; e.back.layers.mask = e.obj.layers.mask; e.back.visible = true;
+    } else if (e.back) e.back.visible = false;
     return true;
   }
 }

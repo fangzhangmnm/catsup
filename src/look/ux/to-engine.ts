@@ -90,9 +90,9 @@ export function translateUx(items: readonly UxItem[], ctx: OverlayCtx, ux: UxLoo
       case "placement": {   // 指着一份摆放的：不带坐标，引擎照那份摆放现在的几何画
         if (it.element === "points") {
           const a = ask(it.word, "point", undefined, it.tone);
-          if (a.shape === "pixel_square" || a.shape === "hollow_square") { out.push({ kind: "placement_points", id: it.id, placement: it.placement, ...(it.rows ? { rows: it.rows } : {}), color: a.color, sizePx: a.size_cells! * ctx.feelPerRenderPixel, shape: a.shape === "hollow_square" ? "hollow" : "square", pull: a.nudge ?? null, depth: depth(a), ...common(a) } as OverlayPlacementPoints); break; }
+          if (a.shape === "pixel_square" || a.shape === "hollow_square") { out.push({ kind: "placement_points", id: it.id, placement: it.placement, ...(it.rows ? { rows: it.rows } : {}), color: a.color, sizePx: a.size_cells! * ctx.feelPerRenderPixel, shape: a.shape === "hollow_square" ? "hollow" : "square", pull: a.nudge ?? null, depth: depth(a), ...common(a), ...(a.occluded === "faint" ? { occludedAlpha: a.occluded_alpha! } : {}) } as OverlayPlacementPoints); break; }
           if (a.shape !== "disc") throw new Error(`一份摆放上的点「${it.word}」答的形状 ${a.shape} 渲染引擎不会画`);
-          out.push({ kind: "placement_points", id: it.id, placement: it.placement, ...(it.rows ? { rows: it.rows } : {}), color: a.color, sizePx: a.size_px!, shape: "round", pull: a.nudge ?? null, depth: depth(a), ...common(a) } as OverlayPlacementPoints);
+          out.push({ kind: "placement_points", id: it.id, placement: it.placement, ...(it.rows ? { rows: it.rows } : {}), color: a.color, sizePx: a.size_px!, shape: "round", pull: a.nudge ?? null, depth: depth(a), ...common(a), ...(a.occluded === "faint" ? { occludedAlpha: a.occluded_alpha! } : {}) } as OverlayPlacementPoints);
           break;
         }
         if (it.element === "look_lines") {   // 画风的线原样盖一遍

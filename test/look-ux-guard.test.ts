@@ -77,7 +77,7 @@ describe("画风和 UX 之间的接口：UX 只说词，画风的函数在一处
     const contract = code(read("src/minccino/contract/render-provider.ts")), engine = code(read("src/minccino/providers/three/render3.ts")), overlay = code(read("src/minccino/overlay/index.ts")), recipe = code(read("src/minccino/recipe/index.ts"));
     assert(!/\b([sg]etAccent|MarkAccent|MarkColors|LineSlot|ownMarks|facesAsEdges|edge(Selected|Active|Hot|Warn)|point(Selected|Active))\b/.test(contract + engine + overlay + recipe), "引擎里又出现了选中色的口 / 选中的边、点的槽");
   });
-  it("选中的边、X 光：某几行的边照函数答的画；X 光开着时线的词被挡住的那一段淡淡地画，别的词不变；选中的面照画风答成涂的或者一圈边", () => {
+  it("选中的边、X 光：某几行的边照函数答的画；X 光开着时线和点的词被挡住的那一段淡淡地画，别的词不变；选中的面照画风答成涂的或者一圈边", () => {
     const at = { pool: "g", id: 3 }, marks = [
       { ...at, domain: "face", rows: [4], active: false }, { ...at, domain: "edge", rows: [1, 2], active: false }, { ...at, domain: "edge", rows: [7], active: true }] as const;
     const leaf = (id: string) => lookFacts(resolveLook(lookLeaves().find((l) => l.id === id)!.look).look), ctx = { lookKey: "k" } as never;
@@ -88,6 +88,8 @@ describe("画风和 UX 之间的接口：UX 只说词，画风的函数在一处
       if (ring) want.unshift([null, [4], ux.answer({ word: "selected", primitive: "line" }).color]);
       eq(JSON.stringify(named), JSON.stringify(want), `${id}：选中的边、一圈边`);
       eq(items.every((i) => (i.occludedAlpha !== undefined) === xray), true, `${id}：被挡住的那一段跟 X 光走`);
+      const points = translateUx(editOverlayAux(at, [{ ...at, domain: "point", rows: [2], active: false }, { ...at, domain: "point", rows: [5], active: true }]), ctx, ux).filter((i) => i.kind === "placement_points");
+      eq(points.length === 3 && points.every((i) => (i.occludedAlpha !== undefined) === xray), true, `${id}：全部点、选中的点被挡住的也跟 X 光走`); eq(ux.answer({ word: "preselect", primitive: "point" }).occluded, "hide", "预选的点不跟 X 光");
       eq(ux.answer({ word: "preselect", primitive: "line" }).occluded, "hide", "预选不跟 X 光"); eq(ux.answer({ word: "gizmo", primitive: "line", part: "shaft", which: "x" }).occluded, "same", "把手不跟 X 光");
       const faces = translateUx(editOverlayAux(at, marks), ctx, ux).filter((i) => i.kind === "placement_faces");
       eq(JSON.stringify(faces.map((i) => [i.rows, i.color, i.holes, i.layer ?? null])), JSON.stringify(ring ? [] : [[[4], ux.answer({ word: "selected", primitive: "face" }).color, "cover", null]]), `${id}：涂的面，洞里也涂，垫在线底下`);
