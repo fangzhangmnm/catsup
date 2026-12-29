@@ -60,9 +60,10 @@ user 2026-12-28：「Catsup 帮我弄一个宣发工单，快，敏捷」，附�
 
 ## 第 4 刀：升补丁号，推开发版，走一遍首发流程
 
-- **基线 = 线上开发版的 v0.24.0**（user 2026-12-28：「chatgpt说的是从0.24.0」；本节原来写的「从本地 main 出」作废）。首发分支 = `launch-0.24`，从 `github/main@fcf699dc9` 开，BRep 后来的改动不进首发。
+- **基线 = 线上开发版的 v0.24.0**（user 2026-12-28：「chatgpt说的是从0.24.0」；本节原来写的「从本地 main 出」作废）。首发分支 = `launch-0.24`（工作树 `.claude/worktrees/launch-0.24`），起点 `9bc997390` = 打出线上那个包的提交，另带一个换许可证的提交 `c2470bef5`。不从 `github/main@fcf699dc9` 开：那里的源码在打包之后又进了元婴返工等 78 个提交，没重新构建过，从那里一构建就不是 v0.24.0 了。
 - 第 1–3 刀各在自己的分支上做，分支接在 `launch-0.24` 上，提交后停在那里，不用 `ship-main.sh` 合 main。这一刀把三个分支合进 `launch-0.24`，再升号、构建。
-- 推开发版 = 把 `launch-0.24` 快进推到 github 的 main，不走 `ship-main.sh`（它只认接在本地 main 上的分支）；它查的几样手动核：版本号比远端新、升号之后没再改随应用发出去的文件、`index.html` 指着的包在树里。推完马上把 `launch-0.24` 合回本地 main，两边不错位。
+- 推开发版：`launch-0.24` 不在 `github/main` 的后面，不能快进。在 `github/main` 上合并 `launch-0.24`，产物（`dist/`、`index.html`）用 `launch-0.24` 的那一份、不重新构建，推到 github 的 main；随后把这个合并合回本地 main，两边不错位。不走 `ship-main.sh`，它查的几样手动核：版本号比远端新、升号之后没再改随应用发出去的文件、`index.html` 指着的包在树里。
+- 正式版用 `launch-0.24` 本身：现在的 `prod` 是它的祖先，可以快进，源码和产物对得上。
 - 照[本仓流程](../20261221-workflow.md)：`bump.sh` 升补丁号，`scripts/build.sh`，产物和版本一起提交。
 - 走一遍：默认方块挤出、绘制、撤销重做、导出副本、换空白浏览器重开；网盘登录只核对入口在。
 - 红线组在这个提交上跑绿：`scripts/probe-sweep.mjs --redline --prod --at=<提交>`。快档同样。
@@ -74,7 +75,7 @@ user 2026-12-28：「Catsup 帮我弄一个宣发工单，快，敏捷」，附�
 
 - **线上已有一份正式版**：`https://catsup.weebpaint.com/` 现在是 v0.19.114（2026-11-14，老程序），远端 `prod` 分支在 `c9c134c32`，是 main 的祖先，可以快进。推上去之后老程序从根路径消失，老程序的 GLB 容器文件新程序明确拒开（欠账表里有实测）。推之前跟 user 说一次。
 - 顺序：
-  1. `prod` 快进到第 4 刀验过的那个提交，推 github。核根路径的版本号、`boot-guard.js` 是 200。
+  1. `prod` 快进到 `launch-0.24` 上第 4 刀验过的那个提交，推 github。核根路径的版本号、`boot-guard.js` 是 200。
   2. 打标签 `vX.Y.Z`，建 GitHub release，附件 `CatsUp-vX.Y.Z.zip` = 备用版（`scripts/pack-local.mjs`）。写法照 MoonSinger v0.17.59：下载解开、双击哪个文件、在哪些浏览器验过、完整版的网址。
   3. itch 推两个条目：`html` = 浏览器里玩（`scripts/pack-itch.mjs`），`local` = 下载的备用版。抄 MoonSinger 的 `scripts/push-itch.sh`、`push-local.sh`，但守卫用 WeebPaint 的那一种：HEAD 必须等于 prod。
 - **只有 user 能做**，开工时一次说齐：
