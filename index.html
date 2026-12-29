@@ -590,7 +590,7 @@
     </div>
     <div id="helpSheet" class="sheet-backdrop" hidden>   <!-- 原来的 id 与图标 sprite 里「help」那个 symbol 重名，getElementById 拿到图标、手册从没打开过（2026-10-25 Opus 改名；守卫 test/page-ids.test.ts） -->
       <div class="sheet">
-        <div class="sheet-head"><span>使用手册</span><button class="tb-btn" id="helpClose" type="button" title="关闭"><svg class="ico" aria-hidden="true"><use href="#x"/></svg></button></div>
+        <div class="sheet-head"><span id="helpTitle">使用手册</span><button class="sheet-lang" id="helpLang" type="button"></button><button class="tb-btn" id="helpClose" type="button" title="关闭"><svg class="ico" aria-hidden="true"><use href="#x"/></svg></button></div>
         <div id="helpBody" class="md"></div>
       </div>
     </div>

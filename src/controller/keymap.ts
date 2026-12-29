@@ -98,7 +98,7 @@ export const GLOBAL: Layer = {
     B("l", "select.linked", "选连着的一块（光标下打中的那一块加进选区；Blender L）", (c) => (c.mode === "geometry" || c.mode === "freeform") && !c.gesture && !c.walking),
     B("shift+l", "select.linked:remove", "从选区拿掉光标下连着的那一块（Blender Shift+L）", (c) => (c.mode === "geometry" || c.mode === "freeform") && !c.gesture && !c.walking),
     B("select_all", "select.all", "全选"), B("ctrl+i", "select.invert", "反选"), B("alt+a", "select.none", "全不选"),
-    B("ctrl+x", "edit.cut", "剪切", (c) => c.actableSelection), B("copy", "edit.copy", "拷贝", (c) => c.actableSelection), B("paste", "edit.paste", "粘贴（原位）"),
+    B("ctrl+x", "edit.cut", "剪切", (c) => c.actableSelection), B("copy", "edit.copy", "拷贝", (c) => c.actableSelection), B("paste", "edit.paste", "粘贴图片（剪贴板里的）"),
     B("alt+h", "show.all", "全部显示"), B("alt+z", "view.xray", "X 光"),
     B("ctrl+g", "component.make", "做成组件"), B("ctrl+j", "component.mergeInto", "合并进这个（选着的别的部件合并进光标下那一个；Blender Ctrl+J）", (c) => c.actableSelection), B("ctrl+shift+g", "component.explode", "炸开（选着的部件）"),
     B("p", "component.separate", "分离成同级（选着的点、边、面做成一个新的物体，和正在编辑的这一个同级；Blender P）"),
@@ -235,10 +235,10 @@ export function explainKey(c: KeyContext, e: KeyEvt): { layer: string; label: st
 
 // ---------- 披露：按住一个修饰键时这一层有什么（接线清单第 5 条；2026-10-28 Claude Opus 5.5）----------
 /** 和弦 → 一下假的按键（判 when 用）：字母 / 数字按物理键还原。 */
-const evtOfChord = (ch: Chord): KeyEvt => {
+export const evtOfChord = (ch: Chord): KeyEvt => {
   const real = chordsOf(ch)[0];
   if (real !== ch) return { ...evtOfChord(real), name: ch as never };   // 写名字的和弦
-  const parts = ch.split("+"), name = parts[parts.length - 1];
+  const parts = ch.split("+"), name = ch.endsWith("++") ? "+" : parts[parts.length - 1];   // 末尾是加号键本身（ctrl+shift++），同 chordLabel
   const code = /^[a-z]$/.test(name) ? `Key${name.toUpperCase()}` : /^[0-9]$/.test(name) ? `Digit${name}` : name;
   return { key: name === "space" ? " " : name, code, shift: parts.includes("shift"), ctrl: parts.includes("ctrl"), alt: parts.includes("alt") };
 };
@@ -272,7 +272,7 @@ export function chordLabel(ch: Chord, short = false): string {
   if (isPhonemeChord(ch)) return short ? PHONEME_CHORDS[ch].short : PHONEME_CHORDS[ch].full;   // 确定、取消：音位，写它归的那个键
   const ARROWS: Record<string, string> = { arrowleft: "←", arrowright: "→", arrowup: "↑", arrowdown: "↓" };
   const parts = ch.endsWith("++") ? [...ch.slice(0, -2).split("+"), "+"] : ch.split("+");   // 末尾是加号键本身（ctrl+shift++）：按「+」拆会拆出空串（UX 表第 42 件查出，2026-12-02）
-  const full = parts.map((p) => ARROWS[p] ?? (p.length === 1 ? p.toUpperCase() : p === "ctrl" ? "Ctrl" : p === "alt" ? "Alt" : p === "shift" ? "Shift" : p[0].toUpperCase() + p.slice(1))).join("+");
+  const full = parts.map((p) => ARROWS[p] ?? (p.length === 1 ? p.toUpperCase() : p === "ctrl" ? "Ctrl" : p === "alt" ? "Alt" : p === "shift" ? "Shift" : p === "numpadplus" ? "Numpad +" : p === "numpadminus" ? "Numpad −" : p[0].toUpperCase() + p.slice(1))).join("+");
   if (short) { const SHORT = SHORT_KEYS; return parts.map((p) => SHORT[p] ?? ARROWS[p] ?? (p.length === 1 ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1))).join(""); }
   return full;
 }
@@ -284,7 +284,8 @@ export const LAYER_DOCS: Readonly<Record<string, { title: string; when: string }
   "window:reference": { title: "参考窗", when: "鼠标停在参考窗上" },
   global: { title: "到处都在", when: "" },
   "workbench:freeform": { title: "自由建模", when: "在网格体里" },
-  gesture: { title: "建模 · 手势进行中（硬表面 / 自由建模）", when: "按下了还没落定（轴键只管这一下：落定 / 取消就没了；同一个键再按 = 取消它）" },
+  paint: { title: "绘制", when: "" },
+  gesture: { title: "建模 · 手势进行中", when: "按下了还没落定（轴键只管这一下：落定 / 取消就没了；同一个键再按 = 取消它）" },
   "freeform:pick": { title: "自由建模 · 拾取范围", when: "在网格体里、没在打数时（Blender 的 1 / 2 / 3）" },
   typing: { title: "打数", when: "手势进行中直接打（移动 / 旋转 / 缩放 / 挤出 / 插入 / 膨胀收缩；S Z 0 = 沿 Z 压平；回车 / 点一下 = 定，退格改，Esc 取消）；或刚拖完一步按反引号 ` = 给上一步打数（同一套打法，没打的照刚才拖的）" },
   "mirror-session": { title: "镜像会话", when: "硬表面「镜像…」把手出来时" },
@@ -316,16 +317,28 @@ export function toolKeyTextOf(tool: string): string | undefined {
 /**
  * 快捷键表（数据 → 文字；帮助页「快捷键」一节就是它）：每层一节、每条 = 和弦（给人看的写法）+ 做什么。工具键的名字由调用方给（左柱那张表的中文，keymap 不认识中文工具名）。
  * 同一层里同一个和弦只列一次（when 分情况的几条合成一行，用「 / 」连）。"*"（数值小窗吃一切）写成一句话。
+ * words = 换一种语言写、只列一部分（首发工单第 3 刀，2026-12-28 Claude Code）：缺的照键表的中文、全部列。一条都不剩的和弦不出行。
  */
-export function keyDocs(toolLabel: (t: Tool) => string): { title: string; when: string; rows: { keys: string; does: string }[] }[] {
+export interface KeyDocWords {
+  /** 一节的标题和「什么时候」。 */
+  readonly layer?: (id: string) => { readonly title: string; readonly when: string };
+  /** 一条做什么（工具键也走它，不再问 toolLabel）。 */
+  readonly does?: (b: Binding, layer: Layer) => string;
+  /** "*" 那一行的键怎么写。 */
+  readonly any?: string;
+  /** 这一条列不列。 */
+  readonly keep?: (b: Binding, layer: Layer) => boolean;
+}
+export function keyDocs(toolLabel: (t: Tool) => string, words: KeyDocWords = {}): { id: string; title: string; when: string; rows: { keys: string; does: string }[] }[] {
   return ALL_LAYERS.map((L) => {
-    const doc = LAYER_DOCS[L.id] ?? { title: L.id, when: "" }, by = new Map<Chord, string[]>();
+    const doc = words.layer?.(L.id) ?? LAYER_DOCS[L.id] ?? { title: L.id, when: "" }, by = new Map<Chord, string[]>();
     for (const b of L.bindings) {
-      const m = /^tool\.key:[^:]+:(.+)$/.exec(b.action), label = m ? toolLabel(m[1] as Tool) : b.label;
+      if (words.keep && !words.keep(b, L)) continue;
+      const m = /^tool\.key:[^:]+:(.+)$/.exec(b.action), label = words.does ? words.does(b, L) : m ? toolLabel(m[1] as Tool) : b.label;
       const list = by.get(b.chord) ?? by.set(b.chord, []).get(b.chord)!;
       if (!list.includes(label)) list.push(label);
     }
-    return { title: doc.title, when: doc.when, rows: [...by].map(([ch, labels]) => ({ keys: ch === "*" ? "数字 / 运算符" : chordsOf(ch).map((c) => chordLabel(c)).join(" / "), does: labels.join(" / ") })) };
+    return { id: L.id, title: doc.title, when: doc.when, rows: [...by].map(([ch, labels]) => ({ keys: ch === "*" ? words.any ?? "数字 / 运算符" : chordsOf(ch).map((c) => chordLabel(c)).join(" / "), does: labels.join(" / ") })) };
   });
 }
 
