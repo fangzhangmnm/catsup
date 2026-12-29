@@ -1,32 +1,66 @@
 # CatsUp
 
-肥皂膜建模：画线成面，推拉成体。一个 SketchUp 式的开源网页建模器（PWA），iPad 一等公民。
-created 2026-09-06 by Claude Fable 5.1（公开工坊道首日；内容由 user 过目后修订）
+在浏览器里用的三维建模软件：从一个方块开始捏形状，再直接在模型上画颜色。开源的网页应用（PWA），键盘鼠标能用，iPad 配 Apple Pencil 也能用。
 
+*A 3D modeling app that runs in your browser: start from a cube, push it into shape, then paint color straight onto the model. [English below](#english).*
+
+- **正式版**：https://catsup.weebpaint.com/
 - **开发版（随 main 更新）**：https://catsup.weebpaint.com/dev/
-- **正式版**：https://catsup.weebpaint.com/（2026-11-04 从 `fangzhangmnm.github.io/catsup/` 搬来，旧地址 301 到这里）
 
-## 现状（as-of v0.3.0 / 2026-09-06）
+怎么用见程序里的 ☰「帮助」→「使用手册」，中文、英文各一份。
 
-- 几何内核 = 肥皂膜五公理（`src/kernel/`，立宪页 `ai-docs/20260902-kernel-constitution.md`）：画线、矩形、移动（sticky geometry）、推拉（覆盖代数 XOR）、橡皮；face-finding 与膜生命周期事件全自动。
-- 对齐引擎（`src/editor/solver.ts`）：端点/中点/边上/原点/轴/共轴/交点/交线，屏幕像素 ε，膜遮挡过滤，pp 双通道吸附。
-- 渲染：three（vendored）Workbench 雏形，透视/正交两制。
-- 这是一个**公开工坊**：`ai-docs/` 是 AI 时代的 source，与代码一起公开；`journals/` 是人类区，不进仓。
+## 现状（as-of v0.24.0 / 2026-12-28）
+
+早期版本。
+
+- **自由建模**：选点、边、面，移动、旋转、缩放、挤出、插入、倒角、环切、刀，拖着的时候可以直接打数。
+- **绘制**：自动展 UV、建画布，在模型上画；有图层、画笔、橡皮。画画的内核来自 [WeebPaint](https://weebpaint.com/)。
+- **文件**：自己的 `.catsup` 格式。存在硬盘上，或者放进图库（OneDrive 里 CatsUp 自己的文件夹，或者电脑上的一个文件夹）。可以加密。
+- **还没有**：glb、OBJ 的导入导出，SketchUp 式的画线成面和推拉。界面目前只有中文。
+
+代码从 `src/app/boot.ts` 启动，网页显示用 three.js（在 `src/vendor/three/`，不从外面的网址加载）。`src/app/main.ts` 和 `src/kernel/` 是老程序，不进编译，留着对照。
 
 ## 跑起来
 
+需要 Node 24。
+
 ```
-npm install          # 只为 tsc 类型门；运行时零 npm 依赖
-npm test             # node 24 直跑 test/
+npm install          # 只为 tsc 类型检查；运行时没有 npm 依赖
+npm test
 bash scripts/build.sh
 python3 -m http.server 8765   # 开 http://localhost:8765/
 ```
 
 ## 读什么
 
-1. `CLAUDE.md`（仓库纪律、纪元、上线道）
-2. `ai-docs/20260902-kernel-constitution.md`（改核心必回写）
-3. `ai-docs/20260906-app-shell-epoch-landing.md`（0.3 落地 + 遗留清单）
-4. `ai-docs/20260906-far-horizon-golden-format-and-ontology.md`（远景与格式判断）
+1. `CLAUDE.md`：施工的入口。
+2. `ai-docs/golden/`：大局图和用语规范。
+3. `ai-docs/20261026-pipelines.md`：一个操作从手上走到屏幕和文件的流程。
 
-License：MITNC-1.0（与 WeebPaint 对齐，条文 = https://github.com/the-shop/mitnc；见 `LICENSE`）。three.js 与图标库各自 MIT/ISC，见 `src/vendor/three/LICENSE` 与 `assets/icons.svg` 头注释。
+`ai-docs/` 是和 AI 一起写的设计稿和工单，与代码一起公开。
+
+## 报告问题
+
+写在 [GitHub 的问题页](https://github.com/fangzhangmnm/catsup/issues)，中文、英文都可以。
+
+## English
+
+CatsUp is an early-stage 3D modeling app that runs in your browser. It works with a mouse and keyboard, and on an iPad with an Apple Pencil.
+
+- **Stable**: https://catsup.weebpaint.com/
+- **Development** (follows `main`): https://catsup.weebpaint.com/dev/
+
+What works in v0.24.0:
+
+- **Freeform modeling**: select vertices, edges and faces; move, rotate, scale, extrude, inset, bevel, loop cut and knife, with exact numbers typed while you drag.
+- **Painting**: automatic UV unwrapping, then paint directly on the model with layers, a brush and an eraser. The painting engine comes from [WeebPaint](https://weebpaint.com/).
+- **Files**: CatsUp's own `.catsup` format, saved to disk or kept in a gallery (CatsUp's own folder in your OneDrive, or a folder on your computer). Files can be encrypted.
+- **Not there yet**: glb and OBJ import and export, and SketchUp-style drawing and push/pull. The interface is in Chinese only for now.
+
+For an English manual, open ☰ → 帮助 (Help) → 使用手册 (Manual). If it opens in Chinese, click English at the top.
+
+To run it locally you need Node 24; the commands are [above](#跑起来). Report problems on the [issues page](https://github.com/fangzhangmnm/catsup/issues), in English or Chinese.
+
+## License
+
+MITNC-1.0，见 [`LICENSE`](LICENSE)，条文在 https://github.com/the-shop/mitnc 。three.js 和图标库各自是 MIT、ISC，见 `src/vendor/three/LICENSE` 和 `assets/icons.svg` 的头注释。

@@ -401,6 +401,7 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .sheet-backdrop { position: fixed; inset: 0; z-index: var(--z-help); background: rgba(0,0,0,.25); display: grid; place-items: center; padding: 16px; }
 .sheet { width: min(560px, 100%); max-height: 86vh; overflow: auto; background: var(--panel); border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.25); padding: 10px 16px 16px; touch-action: pan-y; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; font-weight: 600; margin-bottom: 6px; }
+.sheet-lang { margin-left: auto; margin-right: 8px; padding: 4px 10px; border: 1px solid var(--line, rgba(0,0,0,.2)); border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: var(--fs-body); font-weight: 400; cursor: var(--cur-arrow, pointer); }   /* 使用手册换中文 / 英文 */
 /* 底部抽屉（竖屏：大面板从屏幕底下抽上来，不占左右；user 10-24「我还是习惯ipad竖屏，所以物品栏弹出来应该在屏幕底下」） */
 .sheet-backdrop.bottom { place-items: end center; padding: 0; }
 .drawer { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-drawer); display: flex; justify-content: center; pointer-events: none; }   /* 非模态：抽屉外面照常能画 */
@@ -412,7 +413,7 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .md h3 { margin: 8px 0 4px; font-size: var(--fs-title); }
 .md h4 { margin: 8px 0 2px; font-size: var(--fs-body); color: var(--muted); }
 .md p { margin: 4px 0; font-size: var(--fs-body); line-height: var(--lh-text); }
-.md ul { margin: 4px 0 4px 18px; padding: 0; font-size: var(--fs-body); line-height: var(--lh-text); }
+.md ul, .md ol { margin: 4px 0 4px 18px; padding: 0; font-size: var(--fs-body); line-height: var(--lh-text); }
 .md code { font-size: var(--fs-body); background: rgba(0,0,0,.05); padding: 0 4px; border-radius: 4px; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: var(--fs-body); }
 .kv dt { color: var(--accent); font-weight: 600; white-space: nowrap; }
