@@ -43,7 +43,7 @@
 
 - 按 Pages 清单取出镜像，用隔离的 Chromium 从默认方块选面按 E 挤出，切绘制、选画笔、建画布、画、撤销重做、下载副本、换空白浏览器重开，模型区域与重做后相同。再挤出后继续画，第二份副本在本地 itch 包中打开，两笔都在。模式只有自由建模和绘制。旧程序 GLB 容器样本 `test/fixtures/paint/v0.19.60-unpainted.catsup` 明确拒开。
 - [部署开关](../src/deployment-policy.ts) 和实测一致。官网有网盘、文件夹图库入口，未登录、未验跨设备同步。itch 在本地跨域框里能下载工程，图库引导去官网。平板只模拟了触摸和笔，未验真机。手册目前是中文快捷键表。硬表面推拉、VR 不在这份预览里。
-- 部署漏件另处理，别靠隐藏功能解决。[Pages 清单](../.github/workflows/deploy.yml) 漏了 `boot-guard.js`，根路径和开发路径实测都返回 404，正常开机通过，缺主程序启动前的错误提示。[itch 打包](../scripts/pack-site.mjs) 漏了[按需加载](../src/crypto/sevenzip.ts)的 `vendor/7z-wasm/7zz.umd.js` 和 `7zz.wasm`，需补包再验加密工程。普通工程已验。
+- 部署漏件另处理，别靠隐藏功能解决。[Pages 清单](../.github/workflows/deploy.yml) 漏了 `boot-guard.js`，根路径和开发路径实测都返回 404，正常开机通过，缺主程序启动前的错误提示。[itch 打包](../scripts/pack-site.mjs) 漏了[按需加载](../src/crypto/sevenzip.ts)的 `vendor/7z-wasm/7zz.umd.js` 和 `7zz.wasm`，需补包再验加密工程。普通工程已验。〔Claude Code · 2026-12-28 补〕两处都在首发分支上补了（`launch-2` 的 `83e2da60e`），加密工程在 itch 包和备用版里都验过，随首发第 4 刀上线。
 
 ## 二、省事的写法（V2.0 用通常的写法顶着，V3.0 要换掉）
 
