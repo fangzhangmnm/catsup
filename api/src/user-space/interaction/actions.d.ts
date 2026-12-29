@@ -67,6 +67,8 @@ export interface ActionDeps {
     /** F9：要界面打开马后炮条上第一格的输入框（Blender F9）。没有马后炮 = false。 */
     readonly typeIntoLastStep: () => boolean;
 }
+/** 新程序还没做的：说一句。使用手册的快捷键表照它不列这几条（src/app/help-sheet.ts）。 */
+export declare const NOT_YET: ReadonlySet<string>;
 export interface Actions {
     /** 做一个动作。label = 这个动作叫什么（「还没做」那一句用）。交回 false = 这里不接（键交给底座：锁轴、打数、回车、Esc）。
      *  entry = 起手那一下的设备（键表认出的 = 键盘；右键弹出里点的 = 打开它的那一下的设备）：进快捷工具（modal:…）时照它定范式（UX 表第 41 件）。 */

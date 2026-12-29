@@ -1,8 +1,9 @@
-import type { WorkpieceBlob, BlobInside, BlobKind, WritePass } from "../document-model/undo/index.ts";
+import type { WorkpieceBlob, BlobInside, BlobKind } from "../document-model/undo/index.ts";
 import type { PaintingWorkpiece } from "../paint/kernel/src/backend/workpiece/painting-workpiece.ts";
 import type { UndoStep } from "../paint/kernel/src/backend/workpiece/undo-stack.ts";
 import type { Gl2Port, ExternalTexture } from "../paint/kernel/src/common/gl2-port.ts";
 import { resolveBrush } from "../paint/kernel/src/common/resolved-brush.ts";
+import { type FloodPieces } from "../paint/kernel/src/backend/plugins/flood-across-pieces.ts";
 import type { RegionRect } from "../paint/kernel/src/common/region-map.ts";
 import { STAMP_FALLOFF_GLSL } from "../paint/kernel/src/backend/gl/stamp-falloff.ts";
 import { type PseudoLayer } from "./pseudo-layer.ts";
@@ -93,6 +94,20 @@ export interface PaintingSplitLayer {
     readonly texels: number;
 }
 /** 画布上的一个矩形（格）。 */
+/** 漫延问的人要答的：另外挨着谁（画画的 FloodPieces，规矩在它的文件头）。 */
+export type PaintingFloodPieces = FloodPieces;
+/** 容隙最宽几个 texel。 */
+export declare const PAINTING_MAX_FLOOD_GAP = 64;
+/** 漫延做完之后最多往外长几圈。 */
+export declare const PAINTING_MAX_FLOOD_EXPAND = 32;
+/** 漫延交回的蒙版：ids 里 1 = 在这一片里；to、ids 原样能当 fill 的 to、buffers.to。blankPasses = 空白的 texel 走得过去。 */
+export interface PaintingFlood {
+    readonly to: readonly PaintingRegionRect[];
+    readonly ids: PaintingRegionIds;
+    readonly texels: number;
+    readonly blankPasses: boolean;
+    readonly distanceBytes: number;
+}
 export interface PaintingRect {
     readonly x: number;
     readonly y: number;
@@ -136,6 +151,7 @@ export declare const PAINTING_MAX_SIDE = 16384;
 export declare const PAINTING_BUFFERS: Readonly<{
     readonly to: "map";
     readonly readable: "map";
+    readonly pixels: "map";
     readonly kind: "row per region";
     readonly read: "row per region";
     readonly by: "row per region";
@@ -163,13 +179,11 @@ export declare class Painting implements WorkpieceBlob {
     /** 这张画在元婴的一步里、在历史里的账：全在这里（内核的子步，文件头）。和 _root 同生同灭。 */
     private _sub;
     private _host;
-    /** 正在写的那一下声明了只动看法。 */
-    private _viewOnly;
     private _allow;
     private _loading;
     /** 伪图层的格（文件头「伪图层」）。盖着的样子变了 = 那一块要重新合成。 */
     private readonly _pseudo;
-    /** 折回之前没发布的那一段：有没有动过画面；没有 = null。（折回之后账跟着内核一起没了。） */
+    /** 折回之前没发布的那一段里变过没有。（折回之后账跟着内核一起没了。） */
     private _pubCarry;
     private _origin;
     private _latest;
@@ -218,6 +232,18 @@ export declare class Painting implements WorkpieceBlob {
     layerIsBlank(layer: number): boolean;
     /** 这个图层能不能向下合并（文件头 layer_merge_down）：能 = null。只读。 */
     mergeDownRefusal(layer: number): MergeDownRefusal | null;
+    /** 参考层的 id；没有、没摊开、设的是图层组 = null。只读。 */
+    referenceLayer(): number | null;
+    /** 从一个 texel 出发，颜色连着的一片（画画的 floodAcrossPieces）。只读，不过 edit 那道门：在进程里递函数。起点不在任何一块里 = null。 */
+    flood(o: {
+        readonly layer: number;
+        readonly x: number;
+        readonly y: number;
+        readonly tolerance: number;
+        readonly gap: number;
+        readonly expand?: number;
+        readonly pieces: PaintingFloodPieces | null;
+    }): PaintingFlood | null;
     /** 这张画的背景（文件头「画的背景」）。没摊开 = null。只读。 */
     background(): PaintingBackgroundView | null;
     /** id 这个图层（或者组）所在的那一级有几个节点（layer_move 的 to 从 0 到这个数减一）。没摊开、不是这张画的图层 = 0。只读。 */
@@ -255,16 +281,9 @@ export declare class Painting implements WorkpieceBlob {
     foldRefusal(): string | null;
     /** 折回。不能 = 抛，什么都没动。 */
     fold(): void;
-    /** 写的面：这一步里要改里面。开画画内核的令牌、跑 fn（在里面写内核的组件）、关掉；一次 = 内核封的一步。fn 抛了 = 令牌取消（和没写一样），再抛。
-     *  view = 声明只动看法（选区）：动了别的 = 翻回去、抛。交回 fn 交的。 */
-    write<T>(pass: WritePass, label: string, fn: () => T, opts?: {
-        view?: boolean;
-    }): T;
-    /** 写之前：现在能不能写；能 = 告诉元婴要写哪一块。 */
+    /** 写之前：现在能不能写；能 = 告诉元婴要写。 */
     private _enter;
-    /** 开内核的令牌。只有 write 叫，在同一个函数里关，不留着。 */
-    private _openToken;
-    /** 这张画的状态不可信：里面的步全部作废，整条历史作废。写到一半（write 的函数里）不许叫。 */
+    /** 这张画的状态不可信：里面的步全部作废，整条历史作废。写到一半（令牌开着）不许叫。 */
     distrust(why: string): void;
     toBytes(): Promise<Uint8Array>;
     /** 抄一份（大刀第二十三刀第 4 节）：样子 = 调的那一下的样子，格式名一样，新的没有历史、没放进任何 Blobs，新的那一份一律收着。
@@ -295,13 +314,16 @@ export declare class Painting implements WorkpieceBlob {
     private _ask;
     /** 做一件会换掉内核「现在的那个图层」的事，做完照原样放回去（它还在的话）：那一格不归这个文件用。 */
     private _keepingActive;
-    /** layer_add、group_add。 */
+    /** layer_add、group_add。layer_add 带 rect + buffers.pixels = 新图层的像素照给的（画画的 layerAddWithPixels；三维导入工单第一期第 1 刀）。 */
     private _layerAdd;
+    /** layer_add 的 rect（画布坐标里整个在画布上的矩形）和 buffers.pixels（矩形里逐行的 RGBA）。不对 = 抛（命令先查过、说过一句）。 */
+    private _pixelsIn;
     private _layerRemove;
     private _groupUngroup;
     private _groupMerge;
     private _groupMove;
     private _layerSet;
+    private _layerReference;
     private _layerMove;
     private _layerDuplicate;
     private _layerClear;

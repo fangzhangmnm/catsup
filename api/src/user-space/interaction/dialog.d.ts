@@ -30,7 +30,8 @@ export interface DialogNow {
 export interface DialogModule {
     /** 现在的样子；没开 = null。 */
     now(): DialogNow | null;
-    /** 开一扇。交回 null = 开了；开不了 = 一句为什么（已经有手势开着、已经有一扇开着）。afterDone = 确定并且真的落定了一步之后叫一次。 */
+    /** 开一扇。交回 null = 开了；开不了 = 一句为什么（已经有手势开着、已经有一扇开着；这时 edit.release 不叫，归叫的人）。afterDone = 确定并且真的落定了一步之后叫一次。
+     *  edit.release（LastStepEdit）：取消、确定了没落定、落定了但没给 afterDone = 这里叫；落定了又给了 afterDone = 这一份归 afterDone 接着拿（交给马后炮）。 */
     open(edit: LastStepEdit, afterDone?: () => void): string | null;
     /** 做之前问一句：按「继续」= 关窗、叫 run；取消 = 什么都没发生。已经有一扇开着 = 交回一句为什么。 */
     ask(q: YesNoQuestion, run: () => void): string | null;

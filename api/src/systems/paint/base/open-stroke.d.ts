@@ -45,7 +45,8 @@ type Source = {
     readonly column: string;
     readonly brush: StrokeBrush;
     readonly tips: Growing; /** 为这一笔铺的存着的面，照铺的先后。 */
-    readonly laid: number[];
+    readonly laid: number[]; /** 这一笔开了之后，存着的面增删过：laid 的行号作不得数。 */
+    stale: boolean;
 };
 export declare class OpenStroke implements StepParticipant {
     #private;
@@ -62,11 +63,12 @@ export declare class OpenStroke implements StepParticipant {
     laying(lay: () => readonly number[] | null): void;
     /** 单子后面接上定了的笔尖，尾巴换成给的这一串。表面读不出来 = false。 */
     extend(tips: Float64Array, tail: Float64Array): boolean;
-    /** 收笔：land = 把伪图层这一格落进图层（落完格是空的）；一个 texel 都没画到 = 不叫它。cells = 画到的 texel 有几个；unpainted = 这一笔铺过、一个看得见的 texel 都没画到的存着的面。表面读不出来 = null（没有收）。
+    /** 收笔：land = 把伪图层这一格落进图层（落完格是空的）；一个 texel 都没画到 = 不叫它。cells = 画到的 texel 有几个；unpainted = 这一笔铺过、一个看得见的 texel 都没画到的存着的面；stale = 铺过几张、可是行号作不得数了（unpainted 是空的）。表面读不出来 = null（没有收）。
      *  land 抛了 = 这一条命令整条退掉，源头跟着回到记号。 */
     finish(land: () => void): {
         readonly cells: number;
         readonly unpainted: readonly number[];
+        readonly stale: boolean;
     } | null;
     /** 手上各占多少字节（量内存用）：单子、笔迹缓冲。 */
     get bytes(): {

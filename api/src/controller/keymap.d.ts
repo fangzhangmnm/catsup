@@ -104,6 +104,8 @@ export declare function explainKey(c: KeyContext, e: KeyEvt): {
     layer: string;
     label: string;
 }[];
+/** 和弦 → 一下假的按键（判 when 用）：字母 / 数字按物理键还原。 */
+export declare const evtOfChord: (ch: Chord) => KeyEvt;
 /**
  * 现在压着的层里带这个修饰键的和弦（从顶往下；同一个和弦第一个生效的那条；when 不成立的跳过、让下层的露出来；独占层到此为止）。
  * 读的人 = app 的状态行：按住 Shift / Ctrl / Alt 一小会儿不按别的键 = 露出来。
@@ -134,8 +136,23 @@ export declare function toolKeyTextOf(tool: string): string | undefined;
 /**
  * 快捷键表（数据 → 文字；帮助页「快捷键」一节就是它）：每层一节、每条 = 和弦（给人看的写法）+ 做什么。工具键的名字由调用方给（左柱那张表的中文，keymap 不认识中文工具名）。
  * 同一层里同一个和弦只列一次（when 分情况的几条合成一行，用「 / 」连）。"*"（数值小窗吃一切）写成一句话。
+ * words = 换一种语言写、只列一部分（首发工单第 3 刀，2026-12-28 Claude Code）：缺的照键表的中文、全部列。一条都不剩的和弦不出行。
  */
-export declare function keyDocs(toolLabel: (t: Tool) => string): {
+export interface KeyDocWords {
+    /** 一节的标题和「什么时候」。 */
+    readonly layer?: (id: string) => {
+        readonly title: string;
+        readonly when: string;
+    };
+    /** 一条做什么（工具键也走它，不再问 toolLabel）。 */
+    readonly does?: (b: Binding, layer: Layer) => string;
+    /** "*" 那一行的键怎么写。 */
+    readonly any?: string;
+    /** 这一条列不列。 */
+    readonly keep?: (b: Binding, layer: Layer) => boolean;
+}
+export declare function keyDocs(toolLabel: (t: Tool) => string, words?: KeyDocWords): {
+    id: string;
     title: string;
     when: string;
     rows: {

@@ -49,7 +49,8 @@ export declare function imagesOn(r: AssetReader, guid: Guid, column: string): Gu
 export interface RemapFrom {
     readonly faces: ReadonlySet<number>;
     readonly images: ReadonlyMap<Guid, Guid>; /** 图层怎么配（不给 = 照名字合）。 */
-    readonly layers?: LayerPairingHow;
+    readonly layers?: LayerPairingHow; /** 这一下刚新建的 image：源的参考层跟过来（layer-pairing.ts 第 4 条）。 */
+    readonly fresh?: ReadonlySet<Guid>;
 }
 /** 一张 image 从另一张收 texel 时图层是怎么配的：进了现成的图层的有几层、新建了几层、配上了而混合模式或者不透明度不一样的图层的名字（照目的那一层的设置并的）。 */
 export interface RemapLayers {

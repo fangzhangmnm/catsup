@@ -4,6 +4,7 @@ export { PAINT_COMMANDS } from "./commands.ts";
 export { configureStrokeCoverage, prepareToPaint, type StrokeCoverageMaker } from "./base/stroke-coverage.ts";
 export { strokeCoverageGraphics } from "./base/stroke-coverage-graphics.ts";
 export { FILL_COMMANDS } from "./fill.ts";
+export { FLOOD_FILL_COMMANDS } from "./flood-fill.ts";
 export { ADJUST_COMMANDS } from "./adjust.ts";
 export { SPLIT_COMMANDS, paintLayerColors, type PaintLayerColor } from "./split.ts";
 export { readyPaintImage } from "./image-pixels.ts";
@@ -13,7 +14,7 @@ export { pairLayers, type LayerPairing, type LayerPairingHow, type LayerPairingR
 export { ARRIVE_COMMANDS, arrivalLayerDifferences, arrivalNewImages, arrivalPairs, type ArrivalPair } from "./arrive.ts";
 export { paintTargetState, sampleImageColor, surfaceTexelAt, surfaceTexelLength, uvMapCanvas, type PaintTargetState } from "./brush-reads.ts";
 import type { ApiModule, CommandNamesOf } from "../api/registry.ts";
-export { GROUP_BLEND_MODES, LAYER_BLEND_MODES, LAYER_COMMANDS, layerCount, layerPath, MAX_LAYERS, NEW_IMAGE_BACKGROUND, paintBackground, paintLayerPath, paintLayers, paintLayerState, paintLayerTree, paintUnreadableNodes, type PaintBackground, type PaintLayer, type PaintLayerNode, type PaintUnreadableNode } from "./layers.ts";
+export { GROUP_BLEND_MODES, LAYER_BLEND_MODES, LAYER_COMMANDS, layerCount, layerPath, MAX_LAYERS, NEW_IMAGE_BACKGROUND, paintBackground, paintLayerPath, paintLayers, paintLayerState, paintLayerTree, paintReferenceLayer, paintUnreadableNodes, type PaintBackground, type PaintLayer, type PaintLayerNode, type PaintUnreadableNode } from "./layers.ts";
 declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.add_image", {
     readonly asset: {
         readonly schema: {
@@ -428,6 +429,43 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
         readonly optional: true;
         readonly doc: "Put the new layer right above this layer or layer group, in the group that one is in. Default: on top of all layers.";
     };
+    readonly pixels: {
+        readonly schema: {
+            readonly kind: "numbers";
+            readonly of: "u8";
+        };
+        readonly optional: true;
+        readonly doc: "What is on the new layer: a decoded bitmap, not a PNG or JPEG file (decoding is the caller's). RGBA row by row, straight (not premultiplied) alpha, 4 × rect.w × rect.h numbers from 0 to 255; a Uint8ClampedArray or Uint8Array goes in as it is. Outside rect the layer is blank. Goes with rect.";
+    };
+    readonly rect: {
+        readonly schema: {
+            readonly kind: "record";
+            readonly fields: {
+                readonly x: {
+                    readonly schema: {
+                        readonly kind: "number";
+                    };
+                };
+                readonly y: {
+                    readonly schema: {
+                        readonly kind: "number";
+                    };
+                };
+                readonly w: {
+                    readonly schema: {
+                        readonly kind: "number";
+                    };
+                };
+                readonly h: {
+                    readonly schema: {
+                        readonly kind: "number";
+                    };
+                };
+            };
+        };
+        readonly optional: true;
+        readonly doc: "Where pixels goes, in texels of the image: x, y = its top left corner (0, 0 = the top left of the image), w, h = its size. Whole numbers, w and h at least 1, all inside the image; nothing is cropped for you. Goes with pixels.";
+    };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.remove_layer", {
     readonly asset: {
         readonly schema: {
@@ -509,6 +547,27 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
         };
         readonly optional: true;
         readonly doc: "true = painting (paint.stroke, paint.fill) recolors what is already on the layer and never changes its alpha, so blank texels stay blank; the eraser still erases. Commands that move or rescale texels, clear or merge do not look at it.";
+    };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.set_reference_layer", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly semantic: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly optional: true;
+        readonly doc: "The name of the semantic (an entry of image_mapping). Default: color.";
+    };
+    readonly layer: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: "The layer (its id, as paintLayers / paint.add_layer gave it). Not given = no reference layer.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.move_layer", {
     readonly asset: {
@@ -819,6 +878,101 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
         };
         readonly optional: true;
         readonly doc: "true = clear the texels to blank instead (like the eraser, it does not look at lock_alpha); give no color. Default: false.";
+    };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.flood_fill", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly semantic: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly optional: true;
+        readonly doc: "The name of the semantic (an entry of image_mapping). Default: color.";
+    };
+    readonly layer: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: "The layer of the image to fill in (its id, as paintLayers / paint.add_layer gave it). Default: the top layer.";
+    };
+    readonly face: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly doc: "The face to start on (element index of the stored mesh).";
+    };
+    readonly texel: {
+        readonly schema: {
+            readonly kind: "tuple";
+            readonly of: readonly [{
+                readonly kind: "number";
+            }, {
+                readonly kind: "number";
+            }];
+        };
+        readonly optional: true;
+        readonly doc: "The texel to start from, [x, y]: whole numbers, from the top left of the image. Not given, or the face has no UVs yet = any texel of the face.";
+    };
+    readonly color: {
+        readonly schema: {
+            readonly kind: "tuple";
+            readonly of: readonly [{
+                readonly kind: "number";
+            }, {
+                readonly kind: "number";
+            }, {
+                readonly kind: "number";
+            }];
+        };
+        readonly optional: true;
+        readonly doc: "sRGB, each from 0 to 1. Not given only together with erase: true.";
+    };
+    readonly erase: {
+        readonly schema: {
+            readonly kind: "boolean";
+        };
+        readonly optional: true;
+        readonly doc: "true = clear the texels to blank instead (like the eraser, it does not look at lock_alpha); give no color. Default: false.";
+    };
+    readonly tolerance: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: "0 to 100: how far a texel's color may be from the starting texel's and still be filled (OKLab distance; alpha counts too). Default: 20.";
+    };
+    readonly gap: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: "A whole number of texels, 0 to 64: the flood does not pass through openings narrower than this, counted in the texels of the face the opening is on. 0 = off. Default: 0.";
+    };
+    readonly expand: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: "A whole number of texels, 0 to 32: after the flood, grow the area by this many texels whatever their colors, diagonals included, so the half-transparent edge of a line gets covered. It grows across UV seams but not past the edges the flood stops at. It also covers a line in the same layer that is no wider than this. Default: 0.";
+    };
+    readonly stop_at_sharp: {
+        readonly schema: {
+            readonly kind: "boolean";
+        };
+        readonly optional: true;
+        readonly doc: "Stop at sharp edges, as evaluated. Default: true.";
+    };
+    readonly stop_at_uv_seam: {
+        readonly schema: {
+            readonly kind: "boolean";
+        };
+        readonly optional: true;
+        readonly doc: "Stop at edges marked as UV seams. Default: true.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.hue_saturation", {
     readonly asset: {
