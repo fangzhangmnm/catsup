@@ -63,7 +63,45 @@ export interface CommandContext {
         readonly module: string;
         readonly name: FacesArrivedCommandName;
     }[];
+    /** 叫 facesChangedCommands 交回的一条：参数 = 定死的那一份（FacesChangedArgs）。 */
+    call(name: FacesChangedCommandName, args: FacesChangedArgs): CallResult;
+    /** 声明了「一个定义里的 face 换了之后叫我」的每一家，照模块登记的先后。管几何的那一家用 ./faces-changed.ts 的 announceFacesChanged。 */
+    facesChangedCommands(): readonly {
+        readonly module: string;
+        readonly name: FacesChangedCommandName;
+    }[];
 }
+/** 一个定义里的 face 换了之后，声明的那条命令收到的参数（定死的；2026-12-28 Claude Code，画跟着并面、应用镜像、复制走）。
+ *  born = 这条命令里新长出来的 face（行号）；joined = 几张 face 并成的 face，各是哪几块并成的：JoinedFaceJson 的单子。
+ *  角上的列已经照继承规则写好了；这条命令做的是「挂在 face 上、又不在表里的东西」跟上。 */
+export interface FacesChangedArgs {
+    readonly asset: Guid;
+    readonly born: readonly number[];
+    readonly joined: Json;
+}
+/** 并出来的一张 face：现在这一圈角的行号和位置（米，三个一组），和它是哪几块并成的。
+ *  一块 = 命令开始时的一张 face：一圈点的行号、那时的位置、角上宽 2 的 linear 的列那时的值（u、v 两个一组，没有数 = null）；这条命令里长出来的 = 没有值。 */
+export interface JoinedFaceJson {
+    readonly face: number;
+    readonly corners: readonly number[];
+    readonly positions: readonly number[];
+    readonly pieces: readonly {
+        readonly points: readonly number[];
+        readonly positions: readonly number[];
+        readonly values: {
+            readonly [column: string]: readonly (number | null)[];
+        };
+    }[];
+}
+declare const FACES_CHANGED: unique symbol;
+/** facesChangedCommands 交回的命令名：只有 APIRegistry 造得出来；拿它叫命令 = 照 FacesChangedArgs 叫。 */
+export type FacesChangedCommandName = string & {
+    readonly [FACES_CHANGED]: true;
+};
+/** 收得下 FacesChangedArgs 的命令名（声明处的核对；同 FacesArrivedCommandFor）。 */
+export type FacesChangedCommandFor = {
+    [N in keyof ApiCommandMap]: [keyof FacesChangedArgs] extends [keyof ApiCommandMap[N]] ? FacesChangedArgs extends ApiCommandMap[N] ? N : never : never;
+}[keyof ApiCommandMap];
 /** face 到了另一个定义之后，声明的那条命令收到的参数（定死的；绘制工单第 30 刀）。
  *  from = 这几张 face 原来在的定义；dest = 现在在的定义（和 from 不是同一个）；faces = 它们在 dest 的表里的行号（管几何的那一家抄完交回的）。
  *  属性的数已经照抄过去了（uv 的数、别的列）；这条命令做的是「挂在 face 上、又不在表里的东西」跟过去。
@@ -222,6 +260,8 @@ export interface ApiModule<N extends string = string> {
     readonly geometry?: readonly GeometryCommands[];
     /** face 到了另一个定义之后叫这个模块的哪条命令（可以不写；绘制工单第 30 刀）。参数 = FacesArrivedArgs。 */
     readonly facesArrived?: FacesArrivedCommandFor;
+    /** 一个定义里的 face 换了（并起来、长出来、整份换）之后叫这个模块的哪条命令（可以不写）。参数 = FacesChangedArgs。 */
+    readonly facesChanged?: FacesChangedCommandFor;
 }
 /** 一串声明的命令名（写模块的类型用：`ApiModule<CommandNamesOf<typeof 自己的声明>>`）。 */
 export type CommandNamesOf<L extends readonly {
@@ -335,6 +375,11 @@ export declare class APIRegistry {
     facesArrivedCommands(): readonly {
         readonly module: string;
         readonly name: FacesArrivedCommandName;
+    }[];
+    /** 声明了「一个定义里的 face 换了之后叫我」的每一家，照模块登记的先后。 */
+    facesChangedCommands(): readonly {
+        readonly module: string;
+        readonly name: FacesChangedCommandName;
     }[];
     get gestureOpen(): boolean;
     /** 最近一次叫命令时说了什么（连同里面叫的那几条说的）：appendCommand = 那一条说的；runGesture / adjustLastGesture = 那一串每一条说的、照先后接起来（2026-12-07 改：以前只算最后一条，一步交好几条时前面说的丢了——合并进这个的自动焊接马后炮读不到并掉了几个点）。抛了 = 空。 */

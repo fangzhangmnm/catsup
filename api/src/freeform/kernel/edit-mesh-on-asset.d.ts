@@ -2,7 +2,7 @@ import type { AssetReader, Guid, OpenTables } from "../../document-model/asset-w
 import { type ColumnSpec } from "../../document-model/undo/index.ts";
 import type { BaseDomain } from "./base.ts";
 import { type EditMeshOptions } from "./edit-mesh-core.ts";
-import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
+import type { EditMesh, JoinedFace, MeshComment, MeshView } from "./edit-mesh.ts";
 import { type ActiveSelection } from "../../document-model/geometry-type/index.ts";
 /** 第 7.1 节的原子 → 接口（edit-mesh.ts EditMesh）上的方法名；done = 做了没有。没做的五个是现成动作（第六十一刀乙）。 */
 export declare const ATOMS: readonly {
@@ -13,6 +13,8 @@ export declare const ATOMS: readonly {
 type Domain3 = "point" | "edge" | "face";
 /** 胶水拿到的（算法拿不到）：写列的口、这条命令的账。 */
 export interface MeshGlue {
+    /** 开的是哪样东西。 */
+    readonly asset: Guid;
     readonly columns: {
         /** 读值：这几行这一列现在的值；列不在 = null（上岸表第 127 件：格没有空着的，null 只剩这一种意思）。 */
         read(domain: Domain3, column: string, rows: readonly number[]): (number | null)[];
@@ -40,7 +42,8 @@ export interface MeshGlue {
         correct(): void;
     };
     readonly book: {
-        born(domain: Domain3): number[];
+        born(domain: Domain3): number[]; /** 这条命令里几张面并成的、现在还活着的面，各是哪几块并成的（./edit-mesh.ts 的 JoinedFace）。命令做完那一下问。 */
+        joined(): readonly JoinedFace[];
         readonly comments: readonly MeshComment[]; /** 这条命令里被夹在坐标面上的挪动有几下（ClipPlane；一个点挪两回算两下）。 */
         clipped(): number;
     };

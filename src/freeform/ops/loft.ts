@@ -117,7 +117,7 @@ function skinSections(A: EditMesh, loops: readonly (readonly number[])[], closed
       const j = ni % n;
       rings.push([rb[i], rb[j], ra[j], ra[i]]);   // 照桥接建面的先后（[v_b, v_b_next, v_a_next, v_a]）
       const ex = exampleOf(s, i);
-      how.push(ex >= 0 ? { from: ex } : undefined);
+      how.push(ex >= 0 ? { from: ex, off: true } : undefined);
     }
   }
   const built = A.buildFaces(rings, how);

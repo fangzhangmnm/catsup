@@ -20,11 +20,13 @@
 //   ⑥ 照常结束、一格没变 = 必须说一句（不许悄悄什么都没做；test/freeform-walk.test.ts 常驻查）。
 import type { AssetReader, Guid } from "../document-model/asset-workpiece/index.ts";
 import { CommandCanceled, ROUTE_SCHEMA, TRANSFORM_SCHEMA, VEC3_SCHEMA, type ApiCommandSpec, type CommandContext, type ApiModule, type CommandMapOf, type CommandNamesOf, type GeometryCommands, type InferArgs, type InferSchema, type Param, type Params, type PlacementArg, type RouteArg, type ParameterSchema, type TransformArg } from "../systems/api/index.ts";
+import type { JoinedFaceJson } from "../systems/api/registry.ts";
+import { announceFacesChanged } from "../systems/api/faces-changed.ts";
 import { version } from "../backward-compatibility/index.ts";
 import type { CommandComment } from "../document-model/undo/index.ts";
 import { copyRowsAcross, meshTable, openEditMesh, type ClipPlane, type MeshGlue, type MeshTables } from "./kernel/edit-mesh-on-asset.ts";
 import { bisectPlane, type BisectAxis } from "./ops/bisect.ts";
-import type { EditMesh, MeshComment, MeshView } from "./kernel/edit-mesh.ts";
+import type { EditMesh, JoinedFace, MeshComment, MeshView } from "./kernel/edit-mesh.ts";
 import { addPrimitive, isFlat, KINDS } from "./ops/add-primitive.ts";
 import { deleteElements, deleteLoose, separateRemove } from "./ops/delete.ts";
 import { fillFaces } from "./ops/make-face.ts";
@@ -86,6 +88,9 @@ const meshOfGlue = new WeakMap<MeshGlue, EditMesh>();
 export type ClipSource = (reader: AssetReader, asset: Guid) => readonly ClipPlane[];
 /** 正在跑的这条命令用的那一份（def 进门时放上、出门时还原；和 opened 同一个做法）。 */
 let clipSource: ClipSource | null = null;
+/** 整份换表的命令（mesh.replace_all）加的面：它不开编辑网格，没有账可问。 */
+let tableFaces: number[] = [];
+const joinedJson = (j: JoinedFace): JoinedFaceJson => ({ ...j, pieces: j.pieces.map((p) => ({ points: p.points, positions: p.positions, values: Object.fromEntries(Object.entries(p.values).map(([name, cells]) => [name, cells.flatMap((c) => c.map((v) => (Number.isFinite(v) ? v : null)))])) })) });
 function fail(cmd: string, what: string): never { throw new CommandCanceled({ code: "badArgs", why: `${cmd}: ${what}` }); }
 /** 命令自己查出来的情况（代号统筹 11-26 定，暂定）：代号 + 字段；why 只给开发。数、范围、选项这类参数的 schema照旧走 fail（badArgs）。 */
 function cancel(cmd: string, code: string, fields: Readonly<Record<string, string | number>>, what: string): never { throw new CommandCanceled({ code, ...fields, why: `${cmd}: ${what}` }); }
@@ -379,7 +384,7 @@ const ADD_MOVE_AND_PICK_COMMANDS = [
     for (const e of edits) {
       const t = meshTable(S.reader, S, g, e.domain)!;
       for (const name of e.addColumns) t.addColumn(builtinColumnOf(MESH_GEOMETRY_TYPE, e.domain, name)!);
-      if (e.addRows) t.addRows(e.addRows);
+      if (e.addRows) { const rows = t.addRows(e.addRows); if (e.domain === "face") tableFaces.push(...rows); }
       for (const s of e.set) t.set(s.name, s.rows, s.values);
       if (e.removeRows.length) t.removeRows(e.removeRows);
     }
@@ -1669,10 +1674,11 @@ declare module "../systems/api/registry.ts" { interface ApiCommandMap extends Co
 function runFreeform(c: FreeformCommandSpec<string, Params>, clip: ClipSource | null, ctx: CommandContext, a: Args, comment: (c: CommandComment) => void): AddedRows {
   const named: Guid[] = [];
   for (const k of c.guids) { const g = a[k]; if (typeof g === "string" && !named.includes(g)) named.push(g); }
-  return ctx.openCommand(named, (tables) => {
+  const changed = { born: [] as number[], joined: [] as JoinedFaceJson[] }, own = typeof a.asset === "string" ? a.asset : null;
+  const done = ctx.openCommand(named, (tables) => {
     const S: MeshTables = Object.freeze({ reader: ctx.reader, tables });
     const outerOpened = opened, outerClip = clipSource;
-    opened = []; clipSource = clip;
+    opened = []; clipSource = clip; tableFaces = [];
     try {
       const out = c.program(S, a, c.name);
       // 新造的几何落到夹住的面不留的那一侧（2026-12-09，修改器收尾，试行；./ops/keep-side.ts）：整块在那一侧 = 翻过来；跨着面 = 沿面切开、清掉那一侧
@@ -1688,12 +1694,17 @@ function runFreeform(c: FreeformCommandSpec<string, Params>, clip: ClipSource | 
       for (const gl of opened) { const n = gl.book.clipped(); if (n) comment({ code: "pointsClipped", count: n }); }   // 夹住了几下（ClipPlane）：说一句
       for (const gl of opened) gl.active.settle();   // Active Selection 指着的行这一条命令里没了、不再选中 = 清空（上岸表第 126 件；只在这一处，命令里不各写一遍）
       for (const gl of opened) for (const x of gl.book.comments) comment(x);   // 中间层的话接到命令的口上
+      // 这样东西里哪几张面换了（并起来的、新长的）：交给在面上挂着东西的那几家（下面 announceFacesChanged）。抄进另一个定义的不在这里：那是「到了」，统筹的命令叫
+      for (const gl of opened) if (gl.asset === own) { changed.born.push(...gl.book.born("face")); changed.joined.push(...gl.book.joined().map(joinedJson)); }
+      changed.born.push(...tableFaces);
       return out;
     } finally { opened = outerOpened; clipSource = outerClip; }
   });
+  if (own !== null) announceFacesChanged(ctx, { asset: own, ...changed });
+  return done;
 }
 
-/** 自由建模的命令在 API 里的登记：模块 mesh，系统层（元婴返工工单第 6 刀之前是 adapter：程序登记在元婴里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）；1.8.0 = 加了 mesh.bisect（2026-12-08）；1.9.0 = 加了 mesh.shrinkFatten（2026-12-08）；1.10.0 = 加了 mesh.replaceAll 和声明里的 replaceAll（修改器工单第 5 刀，2026-12-08）；1.10.1 = 签名没变、意思变了（2026-12-09，修改器收尾）：新造的几何落到夹住的面不留的那一侧 = 翻过来 / 切开（ops/keep-side.ts），mesh.addPrimitive 左手的坐标架把面翻回朝外，mesh.extrudeFaces 在夹住的面上不长夹层面；1.10.2 = 同样只是意思变了（2026-12-09）：mesh.insetFaces 区域的那一种在夹住的面上的开口边不插、各自的那一种内圈不夹，都不再长躺在坐标面里的夹层面。 ；2.1.0 = mesh.set_edge_marks 的 mark 拿掉 soft、加 auxiliary，标 sharp / smooth 不再写 soft（平滑工单第 1 刀，2026-12-14；user：「不用bump major」）；2.1.2 = 签名没变（元婴返工工单第 6 刀，2026-12-18）：搬成系统层的命令，命令里说做不了（CommandCanceled）时写过的也退回、说那一句（以前写过了 = 抛） */
+/** 自由建模的命令在 API 里的登记：模块 mesh，系统层（元婴返工工单第 6 刀之前是 adapter：程序登记在元婴里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）；1.8.0 = 加了 mesh.bisect（2026-12-08）；1.9.0 = 加了 mesh.shrinkFatten（2026-12-08）；1.10.0 = 加了 mesh.replaceAll 和声明里的 replaceAll（修改器工单第 5 刀，2026-12-08）；1.10.1 = 签名没变、意思变了（2026-12-09，修改器收尾）：新造的几何落到夹住的面不留的那一侧 = 翻过来 / 切开（ops/keep-side.ts），mesh.addPrimitive 左手的坐标架把面翻回朝外，mesh.extrudeFaces 在夹住的面上不长夹层面；1.10.2 = 同样只是意思变了（2026-12-09）：mesh.insetFaces 区域的那一种在夹住的面上的开口边不插、各自的那一种内圈不夹，都不再长躺在坐标面里的夹层面。 ；2.1.0 = mesh.set_edge_marks 的 mark 拿掉 soft、加 auxiliary，标 sharp / smooth 不再写 soft（平滑工单第 1 刀，2026-12-14；user：「不用bump major」）；2.1.2 = 签名没变（元婴返工工单第 6 刀，2026-12-18）：搬成系统层的命令，命令里说做不了（CommandCanceled）时写过的也退回、说那一句（以前写过了 = 抛） 2.1.3 = 改了 face 之后照声明告诉挂着东西的各家（ApiModule.facesChanged）；桥接、放样出来的面没有 uv，不照旁边的面外推（2026-12-28 Claude Code）。 */
 /** 这一家管 mesh 这种几何类型；统筹的系统（selection-broadcasting、部件引擎）要它做的几件事各叫哪条命令（部件引擎工单第 8 刀；user 2026-12-05 批：声明放 API 的登记）。
  *  图元不能藏（没有 hideElements）。 */
 const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", separateElements: "mesh.separate", deleteElements: "mesh.delete_elements", weldElements: "mesh.merge", transformAll: "mesh.transform_all", duplicateAll: "mesh.duplicate_all", replaceAll: "mesh.replace_all" }) })]);
@@ -1701,7 +1712,7 @@ type FreeformName = CommandNamesOf<typeof FREEFORM_COMMANDS>;
 /** 这一家的 API 模块：clip = 「这样东西挪点时夹在哪几个坐标面上」从哪来（总接线递修改器系统的 modifierClipPlanes；没递 = 哪里都不夹）。 */
 export function freeformApiModule(clip: ClipSource | null = null): ApiModule<FreeformName> {
   return Object.freeze({
-    prefix: "mesh", version: version(2, 1, 2), layer: "system" as const, geometry: GEOMETRY,
+    prefix: "mesh", version: version(2, 1, 3), layer: "system" as const, geometry: GEOMETRY,
     commands: Object.freeze(FREEFORM_COMMANDS.map((c): ApiCommandSpec<FreeformName> => Object.freeze({ name: c.name, doc: c.doc, params: c.params, run: (ctx: CommandContext, a: Args, comment: (x: CommandComment) => void) => runFreeform(c, clip, ctx, a, comment) }))),
   });
 }

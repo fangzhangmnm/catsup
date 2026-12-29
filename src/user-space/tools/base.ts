@@ -103,6 +103,7 @@ import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import { DEFAULT_PHONOLOGY, type Device, type EntryDevice, type Phonology } from "../input-abstraction/index.ts";
 import { composeKeys } from "./key-hints.ts";
 import { layoutContextMenu } from "./context-menu.ts";
+import { paintFollowedText } from "./paint-followed.ts";
 
 /** 输入抽象层分好的一下（kind 见 input-abstraction/press.ts InputKind）。右键不在这里：手势里 = secondary()，手势外 = context()（输入模块施工单第 16 刀）。 */
 export type PointerInput = Classified<RawPointerSample> & Pick<PointerSample, "windowColor">;
@@ -590,6 +591,9 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 现在的相机�
       marks = { m: null, gs: [], hint: null };
       if (typeof say === "string") set({ hint: say });
     }
+    // 画跟着面走了（paint.faces_changed，2026-12-28）：不管哪把工具，接在它那一句后面（工具没说 = 接在提示行现在那一句后面）
+    const paint = committed ? paintFollowedText(comments) : "";
+    if (paint) set({ hint: st.hint ? `${st.hint}；${paint}` : paint });
     if (how === "commit" && gs.options && deps.setOption) for (const o of gs.options(ctxOf(undefined, tool))) deps.setOption(o.tool, o.key, o.value);   // 这一下要改的工具选项（吸管；绘制工单第 25 刀）：不进撤销，所以只看是不是落定、不看历史多没多一步
     const step = committed ? doc.topHistoryStep() : null;
     if (committed && step !== null && gs.typed) kept = { g: gKeep, axis: axisKeep, typing: typedKeep, step, layer: layerPath().join("/"), once: onceKeep };   // 留着：给上一步打数时重新打开

@@ -108,6 +108,19 @@ export declare const AUTO_UV_COMMANDS: readonly [import("../api/registry.ts").Ap
         };
         readonly doc: "The faces whose UVs to delete (element indices).";
     };
+}>, import("../api/registry.ts").ApiCommandSpec<"auto_uv.delete_policy", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly uv_map: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly doc: "The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.";
+    };
 }>, import("../api/registry.ts").ApiCommandSpec<"auto_uv.set_texel_density_scale", {
     readonly asset: {
         readonly schema: {

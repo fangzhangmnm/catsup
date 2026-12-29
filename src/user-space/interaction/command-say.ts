@@ -1,6 +1,7 @@
 // src/user-space/interaction/command-say.ts —— 命令说的话 → 提示行的一句话。全仓只有这一张对照表（UX 表第 33 件）。
 // created 2026-12-01 by Claude Fable 5.2。原来有三份：src/app/context-popup.ts 的 sayAfter、src/app/key-actions.ts 各个动作里、src/app/boot.ts 的扩缩选。
 // 规矩（UX 表第 5 件）：命令说了「没做成 / 什么都没变」，照实说，不报菜单名装作做成了。认不出的代号原样带上。
+import { paintFollowedText, withoutPaintFollowed } from "../tools/paint-followed.ts";
 /** 命令说的一句话：代号 + 这个代号自己带的几栏（need、kind……）。 */
 export interface Said { readonly code: string }
 
@@ -11,6 +12,11 @@ const KIND_TEXT: Readonly<Record<string, string>> = { point: "点", edge: "边",
  * ran = 这一步有没有跑命令（一条都没有 = 当作没变）；done = 做成了说的那一句（不给 = label）；unchanged = 「选区没有变」那一种的另一个说法。
  */
 export function sayAfterCommands(label: string, comments: readonly Said[], o: { readonly ran?: boolean; readonly done?: string; readonly unchanged?: string } = {}): string {
+  // 改了面之后画跟没跟上（paint.faces_changed，2026-12-28）：别的话照旧说，这半句接在后面
+  const paint = paintFollowedText(comments), text = sayRest(label, withoutPaintFollowed(comments), o);
+  return paint ? `${text}；${paint}` : text;
+}
+function sayRest(label: string, comments: readonly Said[], o: { readonly ran?: boolean; readonly done?: string; readonly unchanged?: string }): string {
   const said = comments.map((c) => c.code);
   if (o.ran === false || said.includes("selectionUnchanged")) return o.unchanged ?? `${label}：选区没有变`;
   if (said.includes("startNotSelected")) return `${label}：这一个没有选着`;

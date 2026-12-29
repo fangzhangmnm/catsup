@@ -16,6 +16,7 @@
 //   像素跟不跟、画布裁不裁是绘制系统的事（paint.repack；收下这一侧的画跟着走等跨图搬 texel，第 28、30 刀）。
 // auto_uv.delete_uvs（绘制返工工单 ai-docs/20261216-paint-rework-workorder.md 第 10 刀，2026-12-16，Claude Opus 5.5；名字 user 定）：删掉点了名的 face 的 uv，face 不动。
 //   点名制：为什么删是叫的人的事（绘制系统一笔收笔时，把这一笔铺过、最后没画到的几张交来），这里不找「没用到的」。删不删照政策：手动的、没有指派的 = 不删、说一句。
+// auto_uv.delete_policy（2026-12-28 Claude Code；user 12-28 要的「删除」：这套 UV 和照它画的画一起拿掉，回到没开始画的样子）：一个 UV map 不要了，它的条目拿掉。叫的人 = paint.delete_uv_map。
 // 系统层的命令：登记在 APIRegistry，拿到的只有读的入口和「叫一条已登记的命令」；写 uv_policy 只经 document.asset.set_property_values。
 // 不碰浏览器、不 import 用户态、不 import 别的系统（UV 系统、绘制系统都只照名字叫 / 被叫）。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
@@ -215,6 +216,29 @@ const deleteUvs = defineCommand({
   },
 });
 
+/** 文件头「点名制」的另一头：整个 UV map 不要了。uv 那一列不归这里删（叫的人删），这里只拿掉自己记的：条目，和条目指派的密度倍数那一列（别的条目还读着的留着）。
+ *  手动的 UV map 的条目也拿：不是碰它的 uv，是这个 UV map 没有了。 */
+const deletePolicy = defineCommand({
+  name: "auto_uv.delete_policy",
+  doc: "Forgets a UV map: removes its entry from the definition's property uv_policy (whatever its method, manual included), and the face attribute the entry reads its density scale from, unless another entry reads it too. The property goes away with its last entry. The UVs themselves are not touched. No entry = nothing to do. Returns { deleted }.",
+  params: { asset: P.guid, uv_map: P.column },
+  run(ctx, args): { readonly deleted: boolean } {
+    const C = "auto_uv.delete_policy", guid = args.asset, column = args.uv_map, r = ctx.reader;
+    if (!r.has(guid)) cancel(C, "assetNotFound", { guid }, `asset ${guid} is not there`);
+    const value = (r.find(guid, []) as { readonly [k: string]: unknown } | undefined)?.[UV_POLICY], read = readUvPolicyEntry(value, column);
+    if (read === "unreadable") cancel(C, "uvPolicyUnreadable", { guid, column }, `the ${UV_POLICY} entry of UV map ${JSON.stringify(column)} can't be read`);
+    if (!read.entry) return { deleted: false };
+    const others = Object.keys((value as { readonly [k: string]: object })[UV_POLICY_ITEMS]).filter((k) => k !== column), scale = read.entry.densityScaleAttribute;
+    // 整个 property 里只剩这一条、也没有不认识的键 = 连 property 一起拿掉
+    if (!others.length && Object.keys(value as object).length === 1) call(ctx, "document.asset.delete_property_values", { asset: guid, at: [], ids: [UV_POLICY] });
+    else call(ctx, "document.asset.delete_property_values", { asset: guid, at: [UV_POLICY, UV_POLICY_ITEMS], ids: [column] });
+    // 别的条目读不懂 = 不知道它读不读这一列，留着
+    if (scale !== undefined && densityScaleColumn(r, guid, scale) && others.every((k) => { const o = readUvPolicyEntry(value, k); return o !== "unreadable" && o.entry?.densityScaleAttribute !== scale; }))
+      call(ctx, "document.asset.delete_attribute", { asset: guid, domain: "face", attribute: scale });
+    return { deleted: true };
+  },
+});
+
 const setDensityScale = defineCommand({
   name: "auto_uv.set_texel_density_scale",
   doc: "Sets how much finer or coarser than the rest the given faces are: a number per face in a face attribute that multiplies the texel_density of the uv_policy entry. Give times (multiplies what each face has now) or texel_density_scale (the same value for all), not both. Every UV map given that auto uv manages reads the attribute its entry names (unwrap.texel_density_scale_attribute); an entry that names none gets texel_density_scale written there, and the attribute is made with 1 on every face when it is not there. UV maps edited by hand or without an entry are left out; if none is left the command does nothing and says why. No UVs change: unwrap the faces again (auto_uv.unwrap_pack) or use paint.set_texel_density_scale. Returns { uv_maps: the UV maps that read the scale; changed: the faces whose scale changed; coarser: those that went down }.",
@@ -296,5 +320,5 @@ const facesArrived = defineCommand({
   },
 });
 
-export const AUTO_UV_COMMANDS = Object.freeze([unwrapPack, packCommand, receive, deleteUvs, setDensityScale, facesArrived] as const);
+export const AUTO_UV_COMMANDS = Object.freeze([unwrapPack, packCommand, receive, deleteUvs, deletePolicy, setDensityScale, facesArrived] as const);
 declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof AUTO_UV_COMMANDS> {} }

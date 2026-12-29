@@ -67,7 +67,7 @@ export function remapShiftsOf(out: Dict): RemapShifts {
 const SHIFT_EPS = 1e-6;
 
 /** 一张区号图：几个矩形，各指着 ids 里的一截（样子 = 画的底座的 warp 的 to、readable）。 */
-interface Regions { readonly ids: PaintingRegionIds; readonly rects: readonly PaintingRegionRect[] }
+export interface Regions { readonly ids: PaintingRegionIds; readonly rects: readonly PaintingRegionRect[] }
 /** 一条命令开头记下的 before：点了名的面在最后那一份上的这一列；要重采样的再加它们的 texel 归谁。只拷这几张面的（绘制返工工单第 12 刀，2026-12-16）。 */
 export interface RemapBefore {
   readonly faceRows: number;
@@ -84,7 +84,7 @@ export type RemapHow = "whole_texels" | "any";
 export interface RemapCounts { readonly copied: number; readonly resampled: number; readonly cleared: number }
 
 /** 几个矩形，各要一截自己的 ids，一截接一截排。 */
-function stacked(rects: readonly Rect[], like: new (cells: number) => PaintingRegionIds = Int32Array): Regions {
+export function stacked(rects: readonly Rect[], like: new (cells: number) => PaintingRegionIds = Int32Array): Regions {
   let size = 0;
   const out = rects.map((r) => { const offset = size; size += r.w * r.h; return { ...r, offset, stride: r.w }; });
   return { ids: new like(size), rects: out };
@@ -249,10 +249,10 @@ function makeMissing(ctx: CommandContext, image: Guid, pairing: LayerPairing): {
 }
 
 /** 一个区怎么搬：哪一种、读源的哪个区（−1 = 不看）、六个数。 */
-type Row = readonly [kind: number, read: number, by: readonly number[]];
-const KEEP: Row = [PAINTING_WARP_KIND.keep, -1, [0, 0, 0, 0, 0, 0]], CLEAR: Row = [PAINTING_WARP_KIND.clear, -1, [0, 0, 0, 0, 0, 0]];
-const NO_REGIONS: Regions = { ids: new Int32Array(0), rects: [] };
-const rowBuffers = (rows: readonly Row[]) => ({ kind: Uint8Array.from(rows, (r) => r[0]), read: Int32Array.from(rows, (r) => r[1]), by: Float64Array.from(rows.flatMap((r) => r[2])) });
+export type Row = readonly [kind: number, read: number, by: readonly number[]];
+export const KEEP: Row = [PAINTING_WARP_KIND.keep, -1, [0, 0, 0, 0, 0, 0]], CLEAR: Row = [PAINTING_WARP_KIND.clear, -1, [0, 0, 0, 0, 0, 0]];
+export const NO_REGIONS: Regions = { ids: new Int32Array(0), rects: [] };
+export const rowBuffers = (rows: readonly Row[]) => ({ kind: Uint8Array.from(rows, (r) => r[0]), read: Int32Array.from(rows, (r) => r[1]), by: Float64Array.from(rows.flatMap((r) => r[2])) });
 
 type Triangles = { readonly ringStart: Int32Array; readonly ringCorner: Int32Array; readonly triStart: Int32Array; readonly triCount: Int32Array; readonly tri: Int32Array };
 /** 点 (u, v) 在面 f 的哪个三角形里（三角形在 mesh.tri 里是第几个）：三个权重里最小的那个最大的那一个，找法同「每一格归谁」的 positionOn。没有一个三角形有面积 = −1。 */

@@ -9,6 +9,7 @@
 // 第 29 刀（2026-12-13，Claude Opus 5.5）：自动的 UV map 那一节多一颗「重排」钮 = paint.repack（全部 chart 重排压紧、画跟着走、画布裁小；一步、能撤销）。
 //   人点的重排只在这里；auto uv 自己不在删面之后重排（尽量懒：空出来的位置下次铺的时候用上）。
 // 第 89 刀（2026-12-17，Claude Opus 5.5）：「重排」旁边多一颗「改分辨率…」，开弹窗（./resample.ts）。texel density 那一格只管以后新铺的面，标签写明。
+// 2026-12-28（Claude Code）：再多一颗「删除」= paint.delete_uv_map（user 12-28：「重排和改分辨率之外能不能加一个拿掉重来的，叫做删除」）。手动的 UV map 也有。
 // 没写的数不替人编一个默认：texel_density、margin 没写 = 格子上 0，下面一句说「没写」（0 本身不合法，填 0 = 不改、说一句）。
 import type { AssetDoc, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../../document-model/undo/index.ts";
@@ -27,6 +28,8 @@ const MAP = "paint/map/", POLICY = "paint/policy/";
 const REPACK = "paint/repack/", REPACK_OFF = "这个 UV map 不归自动管";
 /** 「改分辨率…」钮的 id：paint/resample/<UV map>。 */
 const RESAMPLE = "paint/resample/";
+/** 「删除」钮的 id：paint/delete/<UV map>。 */
+const DELETE = "paint/delete/";
 const enc = encodeURIComponent, dec = decodeURIComponent;
 const UNASSIGNED = "";
 
@@ -74,7 +77,8 @@ export const paintSections: ObjectSectionSourceOf = (d) => {
     const off = e === null ? { disabled: "没有指派：先选上面的方法" } : {};
     fields.push({ ...field(k("texel_density"), DENSITY_DEF, e?.density ?? 0), ...off }, { ...field(k("margin"), MARGIN_DEF, e?.margin ?? 0), ...off });
     const items = [{ id: `${REPACK}${enc(column)}`, label: "重排", tip: "全部 chart 从空的 atlas 重新排、压紧；画跟着整格平移，画布裁到占着的范围", ...(e?.method === UNWRAP_METHOD.perFace ? {} : { disabled: REPACK_OFF }) },
-      { id: `${RESAMPLE}${enc(column)}`, label: "改分辨率…", tip: "整张画变细或者变粗，画跟着缩放", ...(used ? {} : { disabled: "没有图照这个 UV map 画" }) }];   // 一直在，不是自动的灰着：换方法时下面不跳
+      { id: `${RESAMPLE}${enc(column)}`, label: "改分辨率…", tip: "整张画变细或者变粗，画跟着缩放", ...(used ? {} : { disabled: "没有图照这个 UV map 画" }) },
+      { id: `${DELETE}${enc(column)}`, label: "删除", tip: "这套 UV 和照它画的画一起拿掉，回到没开始画的样子；能撤销" }];   // 一直在，不是自动的灰着：换方法时下面不跳
     return { id, title, icon: "grid", fields, items, note: notes.length ? notes.join("；") : null };
   }
 
@@ -146,6 +150,11 @@ export const paintSections: ObjectSectionSourceOf = (d) => {
       if (id.startsWith(RESAMPLE)) {
         const edit = resampleEdit(d.doc.reader, s.asset, dec(id.slice(RESAMPLE.length)), choices);
         if (typeof edit === "string") d.refuse(`改分辨率：${edit}`); else d.openDialog(edit);
+        return true;
+      }
+      if (id.startsWith(DELETE)) {
+        const column = dec(id.slice(DELETE.length));
+        d.step([{ name: "paint.delete_uv_map", args: { asset: s.asset, uv_map: column } }], "删除 UV map", { done: `UV map「${column}」和照它画的画拿掉了，下一笔从头铺（图还在「资源」里，清理没人用的时候一起清）` });
         return true;
       }
       if (!id.startsWith(REPACK)) return false;

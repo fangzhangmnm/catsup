@@ -22,7 +22,7 @@
 //       开着时，上一条「从一条 edge 上长出来的 face 填 default_value」判的时刻从建 face 那一下挪到命令做完那一下：有 corner 被按位置重新取了值的 face 不算（它的 corner 不都是照抄的）。
 //   · 「谁是谁的拷贝」只在这一份里记（这一条命令开一份）。换过圈的老面原来那一圈角也只记在这里（照着它建面时，第 1、2 条要对着开始时的那一圈，先换圈后建面才和先建面后换圈一样）。
 import type { BaseDomain, Cell, Cells, MeshBase, RingSlot } from "./base.ts";
-import type { EditMesh, FaceHow, GoneFace, JoinEdgesBlock, JoinFacesBlock, JoinRegionBlock, MeshComment } from "./edit-mesh.ts";
+import type { EditMesh, FaceHow, GoneFace, JoinedFace, JoinedPiece, JoinEdgesBlock, JoinFacesBlock, JoinRegionBlock, MeshComment } from "./edit-mesh.ts";
 import { ringWeights } from "../../utilities/geometry/index.ts";
 import { grownRow, heaviestRow, mergeCells, mixCells, sameCell, shares } from "../../utilities/column-inheritance/index.ts";
 import { closestOnRing, type ClosestOnRing } from "./closest-on-ring.ts";
@@ -43,10 +43,15 @@ export interface EditMeshOptions {
 }
 
 /** 包一份底座。comments = 这一条命令里算法记下的抱怨。finish = 命令做完那一下叫一次（命令层叫；没开 correctFaceAttributes = 什么都不做）。 */
-export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptions = {}): { readonly mesh: EditMesh; readonly comments: readonly MeshComment[]; finish(): void } {
+export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptions = {}): { readonly mesh: EditMesh; readonly comments: readonly MeshComment[]; finish(): void; joinedFaces(): readonly JoinedFace[] } {
   const correcting = options.correctFaceAttributes === true;
   const bornFrom = new Map<number, number>();        // 这条命令里新建的 face → 它照着的那张老 face（照着的也是新建的 = 接着往回找；只在 correcting 时记）
   const grownFromEdge = new Set<number>();           // correcting 时：从老 face 的一条 edge 上长出来的 face，填不填 default_value 留到 finish 判
+  // 并出来的面（2026-12-28 Claude Code，画跟着并面走）：活着的面 → 它是哪几块并成的。只并过的才有；从并出来的面上分出来的照抄一份。交给命令层（joinedFaces），这里不解释。
+  interface Piece { readonly key: number; readonly points: readonly number[]; readonly values: Readonly<Record<string, readonly Cell[]>>; readonly fixed: readonly (readonly [number, number, number])[] | null }
+  const piecesOf = new Map<number, readonly Piece[]>();
+  const copiedFrom = new Map<number, number>();      // 这条命令里新建的 face → 它照着的那张老 face（和 bornFrom 同一个意思，不分 correcting，只给 piecesOf 用）
+  const offFace = new Set<number>();                 // 这条命令里新建的 face 里，在照着的老 face 上没有地方的（从一条 edge 上长出来的、桥接的）
   const copyOf = new Map<number, number>();          // 新点 → 它接替的老点（这一条命令里）
   // 这一条命令里换过圈、翻过、删掉的老面：开始时那一圈——每个角连同它当时指着的点（角后来可能删了、改指了，所以点要当时记下，不回头问）
   const startRing = new Map<number, readonly Was[]>();
@@ -150,6 +155,27 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
     const root = bornFaces.has(from) ? bornFrom.get(from) : from;
     if (root !== undefined) bornFrom.set(f, root);
   };
+  /** 这张 face 是哪几块并成的（没并过 = 它自己一块）。一块 = 命令开始时的一张老 face：开始时那一圈、那时的位置、角上宽 2 的 linear 的列那时的值；
+   *  这条命令里凭空长出来的、在老 face 上没有地方的 = 照它现在这一圈，没有值，位置等命令做完再读（长出来之后还会挪）。 */
+  const piecesNow = (f: number): readonly Piece[] => {
+    const have = piecesOf.get(f);
+    if (have) return have;
+    const root = !bornFaces.has(f) ? f : offFace.has(f) ? -1 : copiedFrom.get(f) ?? -1;
+    if (root < 0) return [{ key: -1 - f, points: ringPoints(f), values: {}, fixed: null }];
+    const was = startRing.get(root) ?? ringWas(root), rows = was.map((w) => w.c), values: Record<string, readonly Cell[]> = {};
+    for (const col of b.columnsOf("corner")) if (col.width === 2 && col.inheritance.interpolation === "linear") values[col.name] = b.readCells("corner", col.name, rows);
+    return [{ key: root, points: was.map((w) => w.p), values, fixed: was.map((w) => { const p = startAt.get(w.p) ?? b.pointAt(w.p); return [p[0], p[1], p[2]] as const; }) }];
+  };
+  const noteJoined = (keep: number, faces: readonly number[]): void => {
+    if (!hasCornerColumns()) return;
+    const all = new Map<number, Piece>();
+    for (const f of faces) for (const p of piecesNow(f)) all.set(p.key, p);
+    if (all.size > 1) piecesOf.set(keep, [...all.values()]);
+  };
+  const joinedFaces = (): readonly JoinedFace[] => [...piecesOf].filter(([f]) => b.faceAlive(f)).sort(([x], [y]) => x - y).map(([face, pieces]): JoinedFace => {
+    const at = (p: number): readonly [number, number, number] => { const q = b.pointAt(p); return [q[0], q[1], q[2]]; };
+    return { face, corners: ringCorners(face), positions: ringPoints(face).flatMap((p) => [...at(p)]), pieces: pieces.map((p): JoinedPiece => ({ points: p.points, positions: p.points.flatMap((q, i) => [...(p.fixed ? p.fixed[i] : at(q))]), values: p.values })) };
+  });
   /** 边的来历（设计第二节第 4 条）：两头各换回「它是谁的拷贝」；换完不一样、那一对点上有边 = 照着那条边；否则凭空。 */
   const edgeSource = (x: number, y: number): number => {
     const x0 = copyOf.get(x) ?? x, y0 = copyOf.get(y) ?? y;
@@ -223,16 +249,18 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
     const fFrom = rings.map((_, i) => { const h = hw(i); return h && "from" in h ? h.from : -1; });
     const fNear = rings.map((_, i) => { const h = hw(i); return h && "near" in h ? h.near : -1; });
     const faceCells = cellsFor("face", fFrom, fNear);
-    const cSrc: Source[] = [], fromEdge = new Set<number>(), deferred: number[] = [];
+    const cSrc: Source[] = [], fromEdge = new Set<number>(), deferred: number[] = [], offRings = new Set<number>();
     rings.forEach((ring, i) => {
       if (fFrom[i] < 0) { for (const _ of ring) cSrc.push(-1); return; }
       const f0 = fFrom[i], oldRing = oldRings?.get(f0) ?? startRing.get(f0) ?? ringWas(f0);
-      const copied = cornerSources(oldRing, ring).src;
+      const copied = cornerSources(oldRing, ring).src, h = hw(i)!;
+      // 叫的人说了这张面不在照着的那张面上（桥接、放样；FaceHow.off）：同下，不等到命令做完
+      if ("off" in h && h.off) { offRings.add(i); for (let k = 0; k < ring.length; k++) fromEdge.add(cSrc.length + k); }
       // 从老面的一条边上长出来的面（挤出的侧面、内插的那一圈；绘制工单第 5 刀之后，2026-12-09 Claude Fable 5.2；user 12-09「甲乙都要」）：
       //   每个角都是照抄老面的角、抄来的老角不超过两个 = 这张面在老面上没有地方（它的角全落在老面的一条边上）。
       //   grown 是 default_value 的列在这张面上照凭空办（UV：填「没有」，不抄出一张没有面积的面）；是 neighbour 的照抄老角。
       //   correcting 时这里先照抄，记下这张 face，填不填 default_value 留到命令做完那一下判（finish）。
-      if (copied.every((c) => c >= 0) && new Set(copied).size <= 2) { if (correcting) deferred.push(i); else for (let k = 0; k < ring.length; k++) fromEdge.add(cSrc.length + k); }
+      else if (copied.every((c) => c >= 0) && new Set(copied).size <= 2) { offRings.add(i); if (correcting) deferred.push(i); else for (let k = 0; k < ring.length; k++) fromEdge.add(cSrc.length + k); }
       cSrc.push(...byPlace(f0, oldRing, ring, copied));
     });
     const cornerCells = cellsFor("corner", cSrc, cSrc.map(() => -1), fromEdge);
@@ -244,6 +272,14 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
       built.faces.forEach((f, i) => { if (fFrom[i] >= 0) noteBornFrom(f, fFrom[i]); });
       for (const i of deferred) grownFromEdge.add(built.faces[i]);
     }
+    if (hasCornerColumns()) built.faces.forEach((f, i) => {
+      if (offRings.has(i)) { offFace.add(f); return; }
+      if (fFrom[i] < 0) return;
+      const root = bornFaces.has(fFrom[i]) ? copiedFrom.get(fFrom[i]) : fFrom[i], pieces = piecesOf.get(fFrom[i]);
+      if (root !== undefined) copiedFrom.set(f, root);
+      if (pieces) piecesOf.set(f, pieces);
+      if (offFace.has(fFrom[i])) offFace.add(f);
+    });
     for (const f of built.faces) bornFaces.add(f);
     return { faces: built.faces, edges, corners: built.corners };
   };
@@ -334,6 +370,7 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
   /** 照计划并：留行最小的那张面的行，别的面的角挂过来；里面的边、里面的点删掉。并成的和别的面同一圈点 = 留本来就在的那张、并成的删掉（BM_face_find_double），说一句。交回留下的面。 */
   const doJoinRegion = (p: JoinRegionPlan & { block: "" }, vals: RegionVals): number => {
     for (const f of p.order) noteStart(f, ringWas(f));
+    noteJoined(p.keep, p.order);
     b.setRing(p.keep, p.ring.map((c) => ({ keep: c })), p.edges, undefined, p.order.slice(1));
     for (const f of p.order.slice(1)) goneFaces.add(f);
     apply(vals.writes, vals.notes);
@@ -900,5 +937,5 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
     whyNotJoinFaces: (edge) => planJoinFaces(edge).block,
     whyNotJoinEdges: (point) => planJoinEdges(point).block,
   };
-  return { mesh, comments, finish };
+  return { mesh, comments, finish, joinedFaces };
 }
