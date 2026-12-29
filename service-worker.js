@@ -3,13 +3,13 @@
 //   - install：fetch index.html → 抠出当前 bundle 文件名 → precache 入口 + bundle + statics
 //   - cache name = "catsup-<bundleHash>"（开发版 "catsup-dev-<bundleHash>"）。新 bundle = 新 cache name；activate 只清自己这一边老的。
 //   - prod(scope=/)：cache-first + 后台 revalidate（ETag 变了通知 page）；dev(scope 含 /dev/)：network-first（改完即见，离线回退缓存）。
+// Install the current icon set alongside the bundle, including on upgrades from the line-art icon.
+const APP_ICONS = ["./icon-192.png", "./icon-512.png", "./apple-touch-icon-180.png"];
 const STATIC_PRECACHE = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
-  "./icon-192.png",
-  "./icon-512.png",
-  "./apple-touch-icon-180.png",
+  ...APP_ICONS,
   "./styles.css",
   "./vendor/msal/msal-browser.min.js",
   "./boot-guard.js",

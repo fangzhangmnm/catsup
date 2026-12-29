@@ -154,6 +154,7 @@ export interface ShowStart {
     readonly workbench?: unknown;
 }
 export interface LifecycleDeps<Document extends LifecycleDocument> {
+    readonly englishUI?: boolean;
     readonly codec: ZipCodec;
     /** 怎么照一批读好的内容建一份文档。每建一份叫一次（每份文档自己的戳的来源）。 */
     build(): Build<Document>;
@@ -301,7 +302,7 @@ export declare const INTERFACE_ACTIONS: readonly ["doc.gallery"];
 /** 图库里的一份：文档多久没再写才自动存（毫秒；和老程序、画画的无地标准同一个数）。 */
 export declare const LIBRARY_AUTOSAVE_IDLE_MS = 30000;
 /** 整份拒开时给人的一段话：为什么打不开。refused = 起头的那一格（容器、内核的号对不上、读不出来、坏了）；没有 = 别的原因。 */
-export declare function explainRefusal(problems: readonly Problem[], refused?: PackageDoor<FileSide>["cannotOpen"]): string;
+export declare function explainRefusal(problems: readonly Problem[], refused?: PackageDoor<FileSide>["cannotOpen"], englishUI?: boolean): string;
 /** 要转的旧 major，一种一段话：哪一种从哪一版到哪一版、改什么（登记转换的那一方写的）。好几样东西要做同一种 = 合成一段、写明几处。 */
 export declare function conversionsSaid(conversions: readonly Conversion[]): string[];
 export declare function openDocumentLifecycle<Document extends LifecycleDocument>(d: LifecycleDeps<Document>): DocumentLifecycle;

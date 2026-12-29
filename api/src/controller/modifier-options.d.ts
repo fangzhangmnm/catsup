@@ -19,7 +19,7 @@ export declare const SHADING_CHOICES: readonly [{
     readonly angle: 0;
 }, {
     readonly id: "smooth";
-    readonly label: "平滑";
+    readonly label: string;
     readonly icon: "shade-smooth";
     readonly angle: 180;
 }, {

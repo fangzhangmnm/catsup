@@ -201,13 +201,13 @@ export declare function coerceOption(def: OptionDef, value: unknown): string | n
  *  不是哪把工具的选项、不进配置（2026-12-03 晚 user「gizmos模式的左栏复制不应该带，因为有gizmos」：复制那一行拿掉了；定轴移动、定轴旋转做的时候再有能点的锁轴，UX 表第 48 件）。 */
 export declare const AXIS_LOCK_DISCLOSURE: {
     readonly kind: "enum";
-    readonly label: "锁轴";
+    readonly label: string;
     readonly control: {
         readonly name: "icon_select";
     };
     readonly values: readonly [{
         readonly id: "none";
-        readonly label: "不锁";
+        readonly label: string;
         readonly icon: "axis-lock-none";
     }, {
         readonly id: "x";
@@ -235,23 +235,23 @@ export declare const AXIS_LOCK_DISCLOSURE: {
         readonly icon: "axis-lock-zx";
     }, {
         readonly id: "n";
-        readonly label: "法向";
+        readonly label: string;
         readonly icon: "axis-lock-n";
     }];
     readonly def: "none";
     readonly scope: "session";
-    readonly section: "对齐";
+    readonly section: string;
     readonly pinned: "bar";
 };
 /** 改轴钮（UX 表第 76 件，2026-12-03；user「编辑轴需要一个单独好按的按钮」「先放仪表盘试一下吧」）：工具仪表盘条上单独一格，挨着朝向、变换中心。
  *  不是配置：值 = 底座这一刻是不是等着改轴；改它 = 交互内核转给底座（配置组写保留的 AXIS_EDIT_GROUP，同马后炮）。 */
 export declare const AXIS_EDIT_TOGGLE: {
     readonly kind: "bool";
-    readonly label: "改轴";
+    readonly label: string;
     readonly def: false;
     readonly scope: "session";
     readonly icon: "axis-edit";
-    readonly section: "把手";
+    readonly section: string;
     readonly pinned: "bar";
 };
 /** 一行选项里的拾取范围（PICK 那三个开关）：这把工具没有这三个开关 = null（不限）；全关 = 当全开 = null。 */
@@ -266,7 +266,7 @@ export declare const TOOL_OPTIONS: {
     readonly create: {
         readonly kind: {
             readonly kind: "enum";
-            readonly label: "形状";
+            readonly label: string;
             readonly values: readonly [{
                 readonly id: "circle_loop";
                 readonly label: "圆圈（只有边）";
@@ -275,19 +275,19 @@ export declare const TOOL_OPTIONS: {
                 readonly label: "方框（只有边）";
             }, {
                 readonly id: "box";
-                readonly label: "立方体";
+                readonly label: string;
             }, {
                 readonly id: "cylinder";
-                readonly label: "圆柱";
+                readonly label: string;
             }, {
                 readonly id: "cone";
-                readonly label: "圆锥";
+                readonly label: string;
             }, {
                 readonly id: "sphere";
-                readonly label: "球";
+                readonly label: string;
             }, {
                 readonly id: "plane";
-                readonly label: "平面";
+                readonly label: string;
             }];
             readonly def: "circle_loop";
             readonly scope: "session";
@@ -295,7 +295,7 @@ export declare const TOOL_OPTIONS: {
         readonly lockAspect: {
             readonly stored: "lock_aspect";
             readonly kind: "bool";
-            readonly label: "锁比例";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly shownWhen: {
@@ -320,7 +320,7 @@ export declare const TOOL_OPTIONS: {
     readonly inset: {
         readonly lock: {
             readonly kind: "bool";
-            readonly label: "吸附";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly icon: "snap-master";
@@ -328,14 +328,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGrid: {
             readonly stored: "to_grid";
             readonly kind: "bool";
-            readonly label: "取整";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly icon: "snap-to-grid";
@@ -343,14 +343,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapLength: {
             readonly stored: "length";
             readonly kind: "enum";
-            readonly label: "吸附长度";
+            readonly label: string;
             readonly values: {
                 id: string;
                 label: string;
@@ -361,41 +361,41 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
         };
         readonly individual: {
             readonly kind: "bool";
-            readonly label: "各自";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly when: {
                 readonly selection: readonly SelectionShape[];
             };
-            readonly section: "插入";
+            readonly section: string;
         };
         readonly even: {
             readonly kind: "bool";
-            readonly label: "等宽";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly when: {
                 readonly selection: readonly SelectionShape[];
             };
-            readonly section: "插入";
+            readonly section: string;
         };
         readonly relative: {
             readonly kind: "bool";
-            readonly label: "按边长";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly when: {
                 readonly selection: readonly SelectionShape[];
             };
-            readonly section: "插入";
+            readonly section: string;
         };
         readonly boundary: {
             readonly kind: "bool";
-            readonly label: "破口也插";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly shownWhen: {
@@ -405,12 +405,12 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly selection: readonly SelectionShape[];
             };
-            readonly section: "插入";
+            readonly section: string;
         };
         readonly edgeRail: {
             readonly stored: "edge_rail";
             readonly kind: "bool";
-            readonly label: "沿边滑";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly shownWhen: {
@@ -420,11 +420,11 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly selection: readonly SelectionShape[];
             };
-            readonly section: "插入";
+            readonly section: string;
         };
         readonly outset: {
             readonly kind: "bool";
-            readonly label: "往外插";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly shownWhen: {
@@ -434,18 +434,18 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly selection: readonly SelectionShape[];
             };
-            readonly section: "插入";
+            readonly section: string;
         };
         readonly selectOuter: {
             readonly stored: "select_outer";
             readonly kind: "bool";
-            readonly label: "选外圈";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly when: {
                 readonly selection: readonly SelectionShape[];
             };
-            readonly section: "插入";
+            readonly section: string;
         };
     };
     /** 倒角（2026-12-03 和插入分家，Claude Opus 5.5；user 11-30「插入和倒角分家」、12-03「把左栏的倒角……按照模式工具的标准……做好」）：原来在插入那一行的 bevel* 那一套原样搬来
@@ -454,34 +454,34 @@ export declare const TOOL_OPTIONS: {
         readonly bevelOffsetType: {
             readonly stored: "offset_type";
             readonly kind: "enum";
-            readonly label: "量法";
+            readonly label: string;
             readonly values: readonly [{
                 readonly id: "offset";
-                readonly label: "偏移";
+                readonly label: string;
             }, {
                 readonly id: "width";
-                readonly label: "宽";
+                readonly label: string;
             }, {
                 readonly id: "depth";
-                readonly label: "深";
+                readonly label: string;
             }, {
                 readonly id: "percent";
-                readonly label: "百分比";
+                readonly label: string;
             }, {
                 readonly id: "absolute";
-                readonly label: "沿边";
+                readonly label: string;
             }];
             readonly def: "offset";
             readonly scope: "session";
             readonly when: {
                 readonly selection: readonly SelectionShape[];
             };
-            readonly section: "倒角";
+            readonly section: string;
         };
         readonly bevelSegments: {
             readonly stored: "segments";
             readonly kind: "number";
-            readonly label: "段数";
+            readonly label: string;
             readonly def: 1;
             readonly min: 1;
             readonly max: 1000;
@@ -490,12 +490,12 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly selection: readonly SelectionShape[];
             };
-            readonly section: "倒角";
+            readonly section: string;
         };
         readonly bevelProfile: {
             readonly stored: "profile";
             readonly kind: "number";
-            readonly label: "形状";
+            readonly label: string;
             readonly def: 0.5;
             readonly min: 0;
             readonly max: 1;
@@ -504,68 +504,68 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly selection: readonly SelectionShape[];
             };
-            readonly section: "倒角";
+            readonly section: string;
         };
         readonly bevelClamp: {
             readonly stored: "clamp";
             readonly kind: "bool";
-            readonly label: "夹住重叠";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly when: {
                 readonly selection: readonly SelectionShape[];
             };
-            readonly section: "倒角";
+            readonly section: string;
         };
         readonly bevelLoopSlide: {
             readonly stored: "loop_slide";
             readonly kind: "bool";
-            readonly label: "沿边滑";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly when: {
                 readonly selection: readonly ["edge"];
             };
-            readonly section: "倒角";
+            readonly section: string;
         };
         readonly bevelMiterOuter: {
             readonly stored: "miter_outer";
             readonly kind: "enum";
-            readonly label: "外斜接";
+            readonly label: string;
             readonly values: readonly [{
                 readonly id: "sharp";
-                readonly label: "尖";
+                readonly label: string;
             }, {
                 readonly id: "patch";
-                readonly label: "补块";
+                readonly label: string;
             }, {
                 readonly id: "arc";
-                readonly label: "圆弧";
+                readonly label: string;
             }];
             readonly def: "sharp";
             readonly scope: "session";
             readonly when: {
                 readonly selection: readonly ["edge"];
             };
-            readonly section: "倒角";
+            readonly section: string;
         };
         readonly bevelMiterInner: {
             readonly stored: "miter_inner";
             readonly kind: "enum";
-            readonly label: "内斜接";
+            readonly label: string;
             readonly values: readonly [{
                 readonly id: "sharp";
-                readonly label: "尖";
+                readonly label: string;
             }, {
                 readonly id: "arc";
-                readonly label: "圆弧";
+                readonly label: string;
             }];
             readonly def: "sharp";
             readonly scope: "session";
             readonly when: {
                 readonly selection: readonly ["edge"];
             };
-            readonly section: "倒角";
+            readonly section: string;
         };
         readonly bevelSpread: {
             readonly stored: "spread";
@@ -586,7 +586,7 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly selection: readonly ["edge"];
             };
-            readonly section: "倒角";
+            readonly section: string;
         };
         readonly bevelVmesh: {
             readonly stored: "vmesh";
@@ -594,39 +594,39 @@ export declare const TOOL_OPTIONS: {
             readonly label: "角上";
             readonly values: readonly [{
                 readonly id: "adj";
-                readonly label: "网格填充";
+                readonly label: string;
             }, {
                 readonly id: "cutoff";
-                readonly label: "截断";
+                readonly label: string;
             }];
             readonly def: "adj";
             readonly scope: "session";
             readonly when: {
                 readonly selection: readonly SelectionShape[];
             };
-            readonly section: "倒角";
+            readonly section: string;
         };
         readonly bevelMarkSeam: {
             readonly stored: "mark_seam";
             readonly kind: "bool";
-            readonly label: "标接缝";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly when: {
                 readonly selection: readonly SelectionShape[];
             };
-            readonly section: "倒角";
+            readonly section: string;
         };
         readonly bevelMarkSharp: {
             readonly stored: "mark_sharp";
             readonly kind: "bool";
-            readonly label: "标硬边";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly when: {
                 readonly selection: readonly SelectionShape[];
             };
-            readonly section: "倒角";
+            readonly section: string;
         };
     };
     /** 环切（2026-12-02 Claude Opus 5.5；user 12-02「环切的时候鼠标滚轮是不是应该可以调整段数」）：切几刀。切之前（悬停、Ctrl+R 借着）滚轮 / PageUp / PageDown 改，
@@ -635,7 +635,7 @@ export declare const TOOL_OPTIONS: {
     readonly copy: {
         readonly lock: {
             readonly kind: "bool";
-            readonly label: "吸附";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly icon: "snap-master";
@@ -643,14 +643,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGeometry: {
             readonly stored: "to_geometry";
             readonly kind: "bool";
-            readonly label: "吸到几何";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "snap-to-geometry";
@@ -658,14 +658,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGrid: {
             readonly stored: "to_grid";
             readonly kind: "bool";
-            readonly label: "取整";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly icon: "snap-to-grid";
@@ -673,14 +673,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapLength: {
             readonly stored: "length";
             readonly kind: "enum";
-            readonly label: "吸附长度";
+            readonly label: string;
             readonly values: {
                 id: string;
                 label: string;
@@ -691,39 +691,39 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
         };
         readonly orient: {
             readonly stored: "orientation";
             readonly kind: "enum";
-            readonly label: "朝向";
+            readonly label: string;
             readonly control: {
                 readonly name: "icon_select";
             };
             readonly values: readonly [{
                 readonly id: "axes";
-                readonly label: "坐标架";
+                readonly label: string;
                 readonly hint: "坐标架工具定的那一套轴";
                 readonly icon: "orient-axes";
                 readonly disabled: "坐标架工具还没做";
             }, {
                 readonly id: "object";
-                readonly label: "物体";
+                readonly label: string;
                 readonly hint: "这一层自己的轴；只选着一个部件 = 这个部件自己的轴";
                 readonly icon: "orient-object";
             }, {
                 readonly id: "world";
-                readonly label: "世界";
+                readonly label: string;
                 readonly hint: "世界的 X / Y / Z";
                 readonly icon: "orient-world";
             }, {
                 readonly id: "normal";
-                readonly label: "法向";
+                readonly label: string;
                 readonly hint: "选中的面的法向 = Z（边 / 点 = 连着的面的平均）";
                 readonly icon: "orient-normal";
             }, {
                 readonly id: "custom";
-                readonly label: "自定义";
+                readonly label: string;
                 readonly hint: "改过的轴：只管这一次变换，落定就回到原来那一档";
                 readonly icon: "orient-custom";
                 readonly disabled: "按改轴（Ctrl + .）改过轴才有；点别的档 = 丢掉改过的";
@@ -733,33 +733,33 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "把手";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pivot: {
             readonly kind: "enum";
-            readonly label: "变换中心";
+            readonly label: string;
             readonly control: {
                 readonly name: "icon_select";
             };
             readonly values: readonly [{
                 readonly id: "object";
-                readonly label: "物体";
-                readonly hint: "这一层的原点";
+                readonly label: string;
+                readonly hint: string;
                 readonly icon: "pivot-object";
             }, {
                 readonly id: "center";
-                readonly label: "中间";
+                readonly label: string;
                 readonly hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）；只选着一个部件 = 这个部件的原点";
                 readonly icon: "pivot-center";
             }, {
                 readonly id: "bottom";
-                readonly label: "底面中间";
+                readonly label: string;
                 readonly hint: "包围盒最低那一面的中心：缩放时底不动、往地上摆时拿底去对";
                 readonly icon: "pivot-bottom";
             }, {
                 readonly id: "custom";
-                readonly label: "自定义";
+                readonly label: string;
                 readonly hint: "改过的变换中心：只管这一次变换，落定就回到原来那一档";
                 readonly icon: "pivot-custom";
                 readonly disabled: "按改轴（Ctrl + .）改过中心才有；点别的档 = 丢掉改过的";
@@ -769,13 +769,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "把手";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickVerts: {
             readonly stored: "points";
             readonly kind: "bool";
-            readonly label: "点";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-vertex";
@@ -783,13 +783,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickEdges: {
             readonly stored: "edges";
             readonly kind: "bool";
-            readonly label: "边";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-edge";
@@ -797,13 +797,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickFaces: {
             readonly stored: "faces";
             readonly kind: "bool";
-            readonly label: "面";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-face";
@@ -811,7 +811,7 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
     };
@@ -819,7 +819,7 @@ export declare const TOOL_OPTIONS: {
     readonly knife: {
         readonly lock: {
             readonly kind: "bool";
-            readonly label: "吸附";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly icon: "snap-master";
@@ -827,14 +827,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGrid: {
             readonly stored: "to_grid";
             readonly kind: "bool";
-            readonly label: "取整";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly icon: "snap-to-grid";
@@ -842,14 +842,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapLength: {
             readonly stored: "length";
             readonly kind: "enum";
-            readonly label: "吸附长度";
+            readonly label: string;
             readonly values: {
                 id: string;
                 label: string;
@@ -860,13 +860,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
         };
     };
     readonly loop_cut: {
         readonly cuts: {
             readonly kind: "number";
-            readonly label: "几刀";
+            readonly label: string;
             readonly def: 1;
             readonly min: 1;
             readonly max: 64;
@@ -879,7 +879,7 @@ export declare const TOOL_OPTIONS: {
     readonly bridge: {
         readonly cuts: {
             readonly kind: "number";
-            readonly label: "切几刀";
+            readonly label: string;
             readonly def: 0;
             readonly min: 0;
             readonly max: 64;
@@ -893,7 +893,7 @@ export declare const TOOL_OPTIONS: {
             readonly label: "中间怎么弯";
             readonly values: readonly [{
                 readonly id: "linear";
-                readonly label: "直线";
+                readonly label: string;
             }, {
                 readonly id: "path";
                 readonly label: "沿路径";
@@ -930,22 +930,22 @@ export declare const TOOL_OPTIONS: {
             readonly label: "胀缩的形状";
             readonly values: readonly [{
                 readonly id: "smooth";
-                readonly label: "平滑";
+                readonly label: string;
             }, {
                 readonly id: "sphere";
-                readonly label: "球";
+                readonly label: string;
             }, {
                 readonly id: "root";
                 readonly label: "平方根";
             }, {
                 readonly id: "inverse_square";
-                readonly label: "反平方";
+                readonly label: string;
             }, {
                 readonly id: "sharp";
-                readonly label: "尖";
+                readonly label: string;
             }, {
                 readonly id: "linear";
-                readonly label: "直线";
+                readonly label: string;
             }];
             readonly def: "smooth";
             readonly scope: "session";
@@ -959,7 +959,7 @@ export declare const TOOL_OPTIONS: {
         readonly pickVerts: {
             readonly stored: "points";
             readonly kind: "bool";
-            readonly label: "点";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-vertex";
@@ -967,13 +967,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickEdges: {
             readonly stored: "edges";
             readonly kind: "bool";
-            readonly label: "边";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-edge";
@@ -981,13 +981,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickFaces: {
             readonly stored: "faces";
             readonly kind: "bool";
-            readonly label: "面";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-face";
@@ -995,33 +995,33 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly mode: {
             readonly kind: "enum";
-            readonly label: "选区";
+            readonly label: string;
             readonly control: {
                 readonly name: "icon_select";
             };
             readonly values: readonly [{
                 readonly id: "replace";
-                readonly label: "替换";
-                readonly hint: "新选的换掉原来的（键鼠：按住 Shift = 加上 / 去掉点中的、Ctrl = 减）";
+                readonly label: string;
+                readonly hint: string;
                 readonly icon: "selection-replace";
             }, {
                 readonly id: "add";
-                readonly label: "加选";
+                readonly label: string;
                 readonly hint: "点 / 框到的加进选区";
                 readonly icon: "selection-union";
             }, {
                 readonly id: "subtract";
-                readonly label: "减选";
+                readonly label: string;
                 readonly hint: "点 / 框到的从选区里去掉";
                 readonly icon: "selection-difference";
             }, {
                 readonly id: "xor";
-                readonly label: "切换";
+                readonly label: string;
                 readonly hint: "点 / 框到的里面，选着的去掉、没选的加上";
                 readonly icon: "selection-xor";
             }];
@@ -1032,24 +1032,24 @@ export declare const TOOL_OPTIONS: {
         /** 空处拖 = 框 / 套索（账本 UX5「套索要进 0.16」；2026-10-28 Claude Opus 5.5）：选择工具和自由建模的操作工具（没选区时空处拖）共用这一项（share）。布尔默认照 stance.ts BOOLEAN_DEFAULT（鼠标：框 = 替换、套索 = 加）。 */
         readonly drag: {
             readonly kind: "enum";
-            readonly label: "空处拖";
+            readonly label: string;
             readonly control: {
                 readonly name: "icon_select";
             };
             readonly values: readonly [{
                 readonly id: "box";
-                readonly label: "框";
-                readonly hint: "拉一个矩形，整个框进来的才算";
+                readonly label: string;
+                readonly hint: string;
                 readonly icon: "select-rectangle";
             }, {
                 readonly id: "lasso";
-                readonly label: "套索";
-                readonly hint: "画一圈，整个圈进来的才算";
+                readonly label: string;
+                readonly hint: string;
                 readonly icon: "select-freehand";
             }, {
                 readonly id: "circle";
-                readonly label: "刷选";
-                readonly hint: "按住刷过去，刷到的都算";
+                readonly label: string;
+                readonly hint: string;
                 readonly icon: "select-pen";
             }];
             readonly def: "box";
@@ -1061,24 +1061,24 @@ export declare const TOOL_OPTIONS: {
     readonly move: {
         readonly drag: {
             readonly kind: "enum";
-            readonly label: "空处拖";
+            readonly label: string;
             readonly control: {
                 readonly name: "icon_select";
             };
             readonly values: readonly [{
                 readonly id: "box";
-                readonly label: "框";
-                readonly hint: "拉一个矩形，整个框进来的才算";
+                readonly label: string;
+                readonly hint: string;
                 readonly icon: "select-rectangle";
             }, {
                 readonly id: "lasso";
-                readonly label: "套索";
-                readonly hint: "画一圈，整个圈进来的才算";
+                readonly label: string;
+                readonly hint: string;
                 readonly icon: "select-freehand";
             }, {
                 readonly id: "circle";
-                readonly label: "刷选";
-                readonly hint: "按住刷过去，刷到的都算";
+                readonly label: string;
+                readonly hint: string;
                 readonly icon: "select-pen";
             }];
             readonly def: "box";
@@ -1089,7 +1089,7 @@ export declare const TOOL_OPTIONS: {
         readonly preserveUv: {
             readonly stored: "correct_face_attributes";
             readonly kind: "bool";
-            readonly label: "保持 UV";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly share: "preserve_uv";
@@ -1101,7 +1101,7 @@ export declare const TOOL_OPTIONS: {
         /** 沿边滑（自由建模移动的一种模式；Blender G G；user 10-28 夜「5 做，快捷键同意，然后手势的话就是g的gizmos的一种模式」）：开着 = 移动时每个点只沿它连出去的边滑（不离开原来的面）。 */
         readonly slide: {
             readonly kind: "bool";
-            readonly label: "沿边滑";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly when: {
@@ -1111,7 +1111,7 @@ export declare const TOOL_OPTIONS: {
         /** 移动的「复制」开关（DT14，user 2026-10-25「平板上想一下如何复制move，我觉得可以算到move的context menu里面可以开复制」）：开着 = 每次移动都是复制（锁住式，平板没有 Ctrl）；键盘 Ctrl / Alt 照旧临时复制。 */
         readonly copy: {
             readonly kind: "bool";
-            readonly label: "复制";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly when: {
@@ -1120,7 +1120,7 @@ export declare const TOOL_OPTIONS: {
         };
         readonly lock: {
             readonly kind: "bool";
-            readonly label: "吸附";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly icon: "snap-master";
@@ -1128,14 +1128,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGeometry: {
             readonly stored: "to_geometry";
             readonly kind: "bool";
-            readonly label: "吸到几何";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "snap-to-geometry";
@@ -1143,14 +1143,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGrid: {
             readonly stored: "to_grid";
             readonly kind: "bool";
-            readonly label: "取整";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly icon: "snap-to-grid";
@@ -1158,14 +1158,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapLength: {
             readonly stored: "length";
             readonly kind: "enum";
-            readonly label: "吸附长度";
+            readonly label: string;
             readonly values: {
                 id: string;
                 label: string;
@@ -1176,39 +1176,39 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
         };
         readonly orient: {
             readonly stored: "orientation";
             readonly kind: "enum";
-            readonly label: "朝向";
+            readonly label: string;
             readonly control: {
                 readonly name: "icon_select";
             };
             readonly values: readonly [{
                 readonly id: "axes";
-                readonly label: "坐标架";
+                readonly label: string;
                 readonly hint: "坐标架工具定的那一套轴";
                 readonly icon: "orient-axes";
                 readonly disabled: "坐标架工具还没做";
             }, {
                 readonly id: "object";
-                readonly label: "物体";
+                readonly label: string;
                 readonly hint: "这一层自己的轴；只选着一个部件 = 这个部件自己的轴";
                 readonly icon: "orient-object";
             }, {
                 readonly id: "world";
-                readonly label: "世界";
+                readonly label: string;
                 readonly hint: "世界的 X / Y / Z";
                 readonly icon: "orient-world";
             }, {
                 readonly id: "normal";
-                readonly label: "法向";
+                readonly label: string;
                 readonly hint: "选中的面的法向 = Z（边 / 点 = 连着的面的平均）";
                 readonly icon: "orient-normal";
             }, {
                 readonly id: "custom";
-                readonly label: "自定义";
+                readonly label: string;
                 readonly hint: "改过的轴：只管这一次变换，落定就回到原来那一档";
                 readonly icon: "orient-custom";
                 readonly disabled: "按改轴（Ctrl + .）改过轴才有；点别的档 = 丢掉改过的";
@@ -1218,33 +1218,33 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "把手";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pivot: {
             readonly kind: "enum";
-            readonly label: "变换中心";
+            readonly label: string;
             readonly control: {
                 readonly name: "icon_select";
             };
             readonly values: readonly [{
                 readonly id: "object";
-                readonly label: "物体";
-                readonly hint: "这一层的原点";
+                readonly label: string;
+                readonly hint: string;
                 readonly icon: "pivot-object";
             }, {
                 readonly id: "center";
-                readonly label: "中间";
+                readonly label: string;
                 readonly hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）；只选着一个部件 = 这个部件的原点";
                 readonly icon: "pivot-center";
             }, {
                 readonly id: "bottom";
-                readonly label: "底面中间";
+                readonly label: string;
                 readonly hint: "包围盒最低那一面的中心：缩放时底不动、往地上摆时拿底去对";
                 readonly icon: "pivot-bottom";
             }, {
                 readonly id: "custom";
-                readonly label: "自定义";
+                readonly label: string;
                 readonly hint: "改过的变换中心：只管这一次变换，落定就回到原来那一档";
                 readonly icon: "pivot-custom";
                 readonly disabled: "按改轴（Ctrl + .）改过中心才有；点别的档 = 丢掉改过的";
@@ -1254,13 +1254,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "把手";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickVerts: {
             readonly stored: "points";
             readonly kind: "bool";
-            readonly label: "点";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-vertex";
@@ -1268,13 +1268,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickEdges: {
             readonly stored: "edges";
             readonly kind: "bool";
-            readonly label: "边";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-edge";
@@ -1282,13 +1282,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickFaces: {
             readonly stored: "faces";
             readonly kind: "bool";
-            readonly label: "面";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-face";
@@ -1296,22 +1296,22 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly proportional: {
             readonly stored: "enabled";
             readonly kind: "bool";
-            readonly label: "软选择";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
         };
         readonly proportionalSize: {
             readonly stored: "size";
             readonly kind: "number";
-            readonly label: "软半径";
+            readonly label: string;
             readonly def: 1;
             readonly min: 0.001;
             readonly max: 10000;
@@ -1321,7 +1321,7 @@ export declare const TOOL_OPTIONS: {
             };
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
             readonly pinned: "fader";
             readonly shownWhen: {
                 readonly key: "proportional";
@@ -1331,36 +1331,36 @@ export declare const TOOL_OPTIONS: {
         readonly proportionalFalloff: {
             readonly stored: "falloff";
             readonly kind: "enum";
-            readonly label: "衰减";
+            readonly label: string;
             readonly values: readonly [{
                 readonly id: "smooth";
-                readonly label: "平滑";
+                readonly label: string;
             }, {
                 readonly id: "sphere";
-                readonly label: "球";
+                readonly label: string;
             }, {
                 readonly id: "root";
-                readonly label: "根";
+                readonly label: string;
             }, {
                 readonly id: "inverse_square";
-                readonly label: "反平方";
+                readonly label: string;
             }, {
                 readonly id: "sharp";
-                readonly label: "尖";
+                readonly label: string;
             }, {
                 readonly id: "linear";
-                readonly label: "线性";
+                readonly label: string;
             }, {
                 readonly id: "constant";
-                readonly label: "常数";
+                readonly label: string;
             }, {
                 readonly id: "random";
-                readonly label: "随机";
+                readonly label: string;
             }];
             readonly def: "smooth";
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
             readonly shownWhen: {
                 readonly key: "proportional";
                 readonly in: readonly ["true"];
@@ -1371,14 +1371,14 @@ export declare const TOOL_OPTIONS: {
         readonly proportionalOpacity: {
             readonly stored: "opacity";
             readonly kind: "number";
-            readonly label: "不透明度";
+            readonly label: string;
             readonly def: 1;
             readonly min: 0.01;
             readonly max: 1;
             readonly step: 0.001;
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
             readonly pinned: "fader";
             readonly shownWhen: {
                 readonly key: "proportional";
@@ -1388,11 +1388,11 @@ export declare const TOOL_OPTIONS: {
         readonly proportionalConnected: {
             readonly stored: "connected";
             readonly kind: "bool";
-            readonly label: "只沿连着的";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
             readonly shownWhen: {
                 readonly key: "proportional";
                 readonly in: readonly ["true"];
@@ -1401,11 +1401,11 @@ export declare const TOOL_OPTIONS: {
         readonly proportionalProjected: {
             readonly stored: "projected";
             readonly kind: "bool";
-            readonly label: "按视线投影";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
             readonly shownWhen: {
                 readonly key: "proportional";
                 readonly in: readonly ["true"];
@@ -1415,24 +1415,24 @@ export declare const TOOL_OPTIONS: {
     readonly rotate: {
         readonly drag: {
             readonly kind: "enum";
-            readonly label: "空处拖";
+            readonly label: string;
             readonly control: {
                 readonly name: "icon_select";
             };
             readonly values: readonly [{
                 readonly id: "box";
-                readonly label: "框";
-                readonly hint: "拉一个矩形，整个框进来的才算";
+                readonly label: string;
+                readonly hint: string;
                 readonly icon: "select-rectangle";
             }, {
                 readonly id: "lasso";
-                readonly label: "套索";
-                readonly hint: "画一圈，整个圈进来的才算";
+                readonly label: string;
+                readonly hint: string;
                 readonly icon: "select-freehand";
             }, {
                 readonly id: "circle";
-                readonly label: "刷选";
-                readonly hint: "按住刷过去，刷到的都算";
+                readonly label: string;
+                readonly hint: string;
                 readonly icon: "select-pen";
             }];
             readonly def: "box";
@@ -1443,7 +1443,7 @@ export declare const TOOL_OPTIONS: {
         readonly preserveUv: {
             readonly stored: "correct_face_attributes";
             readonly kind: "bool";
-            readonly label: "保持 UV";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly share: "preserve_uv";
@@ -1455,7 +1455,7 @@ export declare const TOOL_OPTIONS: {
         /** 旋转的「复制」开关（同移动；按住 Ctrl 临时复制；user 2026-10-26「移动旋转也是ctrl复制开关吧」）。 */
         readonly copy: {
             readonly kind: "bool";
-            readonly label: "复制";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly when: {
@@ -1464,7 +1464,7 @@ export declare const TOOL_OPTIONS: {
         };
         readonly lock: {
             readonly kind: "bool";
-            readonly label: "吸附";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly icon: "snap-master";
@@ -1472,14 +1472,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGeometry: {
             readonly stored: "to_geometry";
             readonly kind: "bool";
-            readonly label: "吸到几何";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "snap-to-geometry";
@@ -1487,14 +1487,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGrid: {
             readonly stored: "to_grid";
             readonly kind: "bool";
-            readonly label: "取整";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly icon: "snap-to-grid";
@@ -1502,14 +1502,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapLength: {
             readonly stored: "length";
             readonly kind: "enum";
-            readonly label: "吸附长度";
+            readonly label: string;
             readonly values: {
                 id: string;
                 label: string;
@@ -1520,39 +1520,39 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
         };
         readonly orient: {
             readonly stored: "orientation";
             readonly kind: "enum";
-            readonly label: "朝向";
+            readonly label: string;
             readonly control: {
                 readonly name: "icon_select";
             };
             readonly values: readonly [{
                 readonly id: "axes";
-                readonly label: "坐标架";
+                readonly label: string;
                 readonly hint: "坐标架工具定的那一套轴";
                 readonly icon: "orient-axes";
                 readonly disabled: "坐标架工具还没做";
             }, {
                 readonly id: "object";
-                readonly label: "物体";
+                readonly label: string;
                 readonly hint: "这一层自己的轴；只选着一个部件 = 这个部件自己的轴";
                 readonly icon: "orient-object";
             }, {
                 readonly id: "world";
-                readonly label: "世界";
+                readonly label: string;
                 readonly hint: "世界的 X / Y / Z";
                 readonly icon: "orient-world";
             }, {
                 readonly id: "normal";
-                readonly label: "法向";
+                readonly label: string;
                 readonly hint: "选中的面的法向 = Z（边 / 点 = 连着的面的平均）";
                 readonly icon: "orient-normal";
             }, {
                 readonly id: "custom";
-                readonly label: "自定义";
+                readonly label: string;
                 readonly hint: "改过的轴：只管这一次变换，落定就回到原来那一档";
                 readonly icon: "orient-custom";
                 readonly disabled: "按改轴（Ctrl + .）改过轴才有；点别的档 = 丢掉改过的";
@@ -1562,33 +1562,33 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "把手";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pivot: {
             readonly kind: "enum";
-            readonly label: "变换中心";
+            readonly label: string;
             readonly control: {
                 readonly name: "icon_select";
             };
             readonly values: readonly [{
                 readonly id: "object";
-                readonly label: "物体";
-                readonly hint: "这一层的原点";
+                readonly label: string;
+                readonly hint: string;
                 readonly icon: "pivot-object";
             }, {
                 readonly id: "center";
-                readonly label: "中间";
+                readonly label: string;
                 readonly hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）；只选着一个部件 = 这个部件的原点";
                 readonly icon: "pivot-center";
             }, {
                 readonly id: "bottom";
-                readonly label: "底面中间";
+                readonly label: string;
                 readonly hint: "包围盒最低那一面的中心：缩放时底不动、往地上摆时拿底去对";
                 readonly icon: "pivot-bottom";
             }, {
                 readonly id: "custom";
-                readonly label: "自定义";
+                readonly label: string;
                 readonly hint: "改过的变换中心：只管这一次变换，落定就回到原来那一档";
                 readonly icon: "pivot-custom";
                 readonly disabled: "按改轴（Ctrl + .）改过中心才有；点别的档 = 丢掉改过的";
@@ -1598,13 +1598,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "把手";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickVerts: {
             readonly stored: "points";
             readonly kind: "bool";
-            readonly label: "点";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-vertex";
@@ -1612,13 +1612,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickEdges: {
             readonly stored: "edges";
             readonly kind: "bool";
-            readonly label: "边";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-edge";
@@ -1626,13 +1626,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickFaces: {
             readonly stored: "faces";
             readonly kind: "bool";
-            readonly label: "面";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-face";
@@ -1640,22 +1640,22 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly proportional: {
             readonly stored: "enabled";
             readonly kind: "bool";
-            readonly label: "软选择";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
         };
         readonly proportionalSize: {
             readonly stored: "size";
             readonly kind: "number";
-            readonly label: "软半径";
+            readonly label: string;
             readonly def: 1;
             readonly min: 0.001;
             readonly max: 10000;
@@ -1665,7 +1665,7 @@ export declare const TOOL_OPTIONS: {
             };
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
             readonly pinned: "fader";
             readonly shownWhen: {
                 readonly key: "proportional";
@@ -1675,36 +1675,36 @@ export declare const TOOL_OPTIONS: {
         readonly proportionalFalloff: {
             readonly stored: "falloff";
             readonly kind: "enum";
-            readonly label: "衰减";
+            readonly label: string;
             readonly values: readonly [{
                 readonly id: "smooth";
-                readonly label: "平滑";
+                readonly label: string;
             }, {
                 readonly id: "sphere";
-                readonly label: "球";
+                readonly label: string;
             }, {
                 readonly id: "root";
-                readonly label: "根";
+                readonly label: string;
             }, {
                 readonly id: "inverse_square";
-                readonly label: "反平方";
+                readonly label: string;
             }, {
                 readonly id: "sharp";
-                readonly label: "尖";
+                readonly label: string;
             }, {
                 readonly id: "linear";
-                readonly label: "线性";
+                readonly label: string;
             }, {
                 readonly id: "constant";
-                readonly label: "常数";
+                readonly label: string;
             }, {
                 readonly id: "random";
-                readonly label: "随机";
+                readonly label: string;
             }];
             readonly def: "smooth";
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
             readonly shownWhen: {
                 readonly key: "proportional";
                 readonly in: readonly ["true"];
@@ -1715,14 +1715,14 @@ export declare const TOOL_OPTIONS: {
         readonly proportionalOpacity: {
             readonly stored: "opacity";
             readonly kind: "number";
-            readonly label: "不透明度";
+            readonly label: string;
             readonly def: 1;
             readonly min: 0.01;
             readonly max: 1;
             readonly step: 0.001;
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
             readonly pinned: "fader";
             readonly shownWhen: {
                 readonly key: "proportional";
@@ -1732,11 +1732,11 @@ export declare const TOOL_OPTIONS: {
         readonly proportionalConnected: {
             readonly stored: "connected";
             readonly kind: "bool";
-            readonly label: "只沿连着的";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
             readonly shownWhen: {
                 readonly key: "proportional";
                 readonly in: readonly ["true"];
@@ -1745,11 +1745,11 @@ export declare const TOOL_OPTIONS: {
         readonly proportionalProjected: {
             readonly stored: "projected";
             readonly kind: "bool";
-            readonly label: "按视线投影";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
             readonly shownWhen: {
                 readonly key: "proportional";
                 readonly in: readonly ["true"];
@@ -1759,24 +1759,24 @@ export declare const TOOL_OPTIONS: {
     readonly scale: {
         readonly drag: {
             readonly kind: "enum";
-            readonly label: "空处拖";
+            readonly label: string;
             readonly control: {
                 readonly name: "icon_select";
             };
             readonly values: readonly [{
                 readonly id: "box";
-                readonly label: "框";
-                readonly hint: "拉一个矩形，整个框进来的才算";
+                readonly label: string;
+                readonly hint: string;
                 readonly icon: "select-rectangle";
             }, {
                 readonly id: "lasso";
-                readonly label: "套索";
-                readonly hint: "画一圈，整个圈进来的才算";
+                readonly label: string;
+                readonly hint: string;
                 readonly icon: "select-freehand";
             }, {
                 readonly id: "circle";
-                readonly label: "刷选";
-                readonly hint: "按住刷过去，刷到的都算";
+                readonly label: string;
+                readonly hint: string;
                 readonly icon: "select-pen";
             }];
             readonly def: "box";
@@ -1787,7 +1787,7 @@ export declare const TOOL_OPTIONS: {
         readonly preserveUv: {
             readonly stored: "correct_face_attributes";
             readonly kind: "bool";
-            readonly label: "保持 UV";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly share: "preserve_uv";
@@ -1798,7 +1798,7 @@ export declare const TOOL_OPTIONS: {
         };
         readonly lock: {
             readonly kind: "bool";
-            readonly label: "吸附";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly icon: "snap-master";
@@ -1806,14 +1806,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGeometry: {
             readonly stored: "to_geometry";
             readonly kind: "bool";
-            readonly label: "吸到几何";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "snap-to-geometry";
@@ -1821,14 +1821,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGrid: {
             readonly stored: "to_grid";
             readonly kind: "bool";
-            readonly label: "取整";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly icon: "snap-to-grid";
@@ -1836,14 +1836,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapLength: {
             readonly stored: "length";
             readonly kind: "enum";
-            readonly label: "吸附长度";
+            readonly label: string;
             readonly values: {
                 id: string;
                 label: string;
@@ -1854,39 +1854,39 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
         };
         readonly orient: {
             readonly stored: "orientation";
             readonly kind: "enum";
-            readonly label: "朝向";
+            readonly label: string;
             readonly control: {
                 readonly name: "icon_select";
             };
             readonly values: readonly [{
                 readonly id: "axes";
-                readonly label: "坐标架";
+                readonly label: string;
                 readonly hint: "坐标架工具定的那一套轴";
                 readonly icon: "orient-axes";
                 readonly disabled: "坐标架工具还没做";
             }, {
                 readonly id: "object";
-                readonly label: "物体";
+                readonly label: string;
                 readonly hint: "这一层自己的轴；只选着一个部件 = 这个部件自己的轴";
                 readonly icon: "orient-object";
             }, {
                 readonly id: "world";
-                readonly label: "世界";
+                readonly label: string;
                 readonly hint: "世界的 X / Y / Z";
                 readonly icon: "orient-world";
             }, {
                 readonly id: "normal";
-                readonly label: "法向";
+                readonly label: string;
                 readonly hint: "选中的面的法向 = Z（边 / 点 = 连着的面的平均）";
                 readonly icon: "orient-normal";
             }, {
                 readonly id: "custom";
-                readonly label: "自定义";
+                readonly label: string;
                 readonly hint: "改过的轴：只管这一次变换，落定就回到原来那一档";
                 readonly icon: "orient-custom";
                 readonly disabled: "按改轴（Ctrl + .）改过轴才有；点别的档 = 丢掉改过的";
@@ -1896,33 +1896,33 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "把手";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pivot: {
             readonly kind: "enum";
-            readonly label: "变换中心";
+            readonly label: string;
             readonly control: {
                 readonly name: "icon_select";
             };
             readonly values: readonly [{
                 readonly id: "object";
-                readonly label: "物体";
-                readonly hint: "这一层的原点";
+                readonly label: string;
+                readonly hint: string;
                 readonly icon: "pivot-object";
             }, {
                 readonly id: "center";
-                readonly label: "中间";
+                readonly label: string;
                 readonly hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）；只选着一个部件 = 这个部件的原点";
                 readonly icon: "pivot-center";
             }, {
                 readonly id: "bottom";
-                readonly label: "底面中间";
+                readonly label: string;
                 readonly hint: "包围盒最低那一面的中心：缩放时底不动、往地上摆时拿底去对";
                 readonly icon: "pivot-bottom";
             }, {
                 readonly id: "custom";
-                readonly label: "自定义";
+                readonly label: string;
                 readonly hint: "改过的变换中心：只管这一次变换，落定就回到原来那一档";
                 readonly icon: "pivot-custom";
                 readonly disabled: "按改轴（Ctrl + .）改过中心才有；点别的档 = 丢掉改过的";
@@ -1932,13 +1932,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "把手";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickVerts: {
             readonly stored: "points";
             readonly kind: "bool";
-            readonly label: "点";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-vertex";
@@ -1946,13 +1946,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickEdges: {
             readonly stored: "edges";
             readonly kind: "bool";
-            readonly label: "边";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-edge";
@@ -1960,13 +1960,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickFaces: {
             readonly stored: "faces";
             readonly kind: "bool";
-            readonly label: "面";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-face";
@@ -1974,22 +1974,22 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly proportional: {
             readonly stored: "enabled";
             readonly kind: "bool";
-            readonly label: "软选择";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
         };
         readonly proportionalSize: {
             readonly stored: "size";
             readonly kind: "number";
-            readonly label: "软半径";
+            readonly label: string;
             readonly def: 1;
             readonly min: 0.001;
             readonly max: 10000;
@@ -1999,7 +1999,7 @@ export declare const TOOL_OPTIONS: {
             };
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
             readonly pinned: "fader";
             readonly shownWhen: {
                 readonly key: "proportional";
@@ -2009,36 +2009,36 @@ export declare const TOOL_OPTIONS: {
         readonly proportionalFalloff: {
             readonly stored: "falloff";
             readonly kind: "enum";
-            readonly label: "衰减";
+            readonly label: string;
             readonly values: readonly [{
                 readonly id: "smooth";
-                readonly label: "平滑";
+                readonly label: string;
             }, {
                 readonly id: "sphere";
-                readonly label: "球";
+                readonly label: string;
             }, {
                 readonly id: "root";
-                readonly label: "根";
+                readonly label: string;
             }, {
                 readonly id: "inverse_square";
-                readonly label: "反平方";
+                readonly label: string;
             }, {
                 readonly id: "sharp";
-                readonly label: "尖";
+                readonly label: string;
             }, {
                 readonly id: "linear";
-                readonly label: "线性";
+                readonly label: string;
             }, {
                 readonly id: "constant";
-                readonly label: "常数";
+                readonly label: string;
             }, {
                 readonly id: "random";
-                readonly label: "随机";
+                readonly label: string;
             }];
             readonly def: "smooth";
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
             readonly shownWhen: {
                 readonly key: "proportional";
                 readonly in: readonly ["true"];
@@ -2049,14 +2049,14 @@ export declare const TOOL_OPTIONS: {
         readonly proportionalOpacity: {
             readonly stored: "opacity";
             readonly kind: "number";
-            readonly label: "不透明度";
+            readonly label: string;
             readonly def: 1;
             readonly min: 0.01;
             readonly max: 1;
             readonly step: 0.001;
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
             readonly pinned: "fader";
             readonly shownWhen: {
                 readonly key: "proportional";
@@ -2066,11 +2066,11 @@ export declare const TOOL_OPTIONS: {
         readonly proportionalConnected: {
             readonly stored: "connected";
             readonly kind: "bool";
-            readonly label: "只沿连着的";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
             readonly shownWhen: {
                 readonly key: "proportional";
                 readonly in: readonly ["true"];
@@ -2079,11 +2079,11 @@ export declare const TOOL_OPTIONS: {
         readonly proportionalProjected: {
             readonly stored: "projected";
             readonly kind: "bool";
-            readonly label: "按视线投影";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
             readonly shownWhen: {
                 readonly key: "proportional";
                 readonly in: readonly ["true"];
@@ -2094,7 +2094,7 @@ export declare const TOOL_OPTIONS: {
         readonly preserveUv: {
             readonly stored: "correct_face_attributes";
             readonly kind: "bool";
-            readonly label: "保持 UV";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly share: "preserve_uv";
@@ -2122,22 +2122,22 @@ export declare const TOOL_OPTIONS: {
             readonly stored: "mode";
             readonly share: "extrude_freeform";
             readonly kind: "enum";
-            readonly label: "挤法";
+            readonly label: string;
             readonly values: readonly [{
                 readonly id: "region";
-                readonly label: "挤出";
+                readonly label: string;
                 readonly hint: "选的当一整块挤出去，沿平均法向拖（Blender E）";
             }, {
                 readonly id: "normals";
-                readonly label: "沿各自法向";
+                readonly label: string;
                 readonly hint: "一整块挤出去，每个点沿自己的法向走（Blender Extrude Faces Along Normals）";
             }, {
                 readonly id: "individual";
-                readonly label: "各自的面";
+                readonly label: string;
                 readonly hint: "每张面单独挤出去（Blender Extrude Individual Faces）";
             }, {
                 readonly id: "manifold";
-                readonly label: "流形";
+                readonly label: string;
                 readonly hint: "和挤出方向垂直的侧面并进旁边的面（Blender Extrude Manifold）";
             }];
             readonly def: "region";
@@ -2150,7 +2150,7 @@ export declare const TOOL_OPTIONS: {
             readonly stored: "even";
             readonly share: "extrude_freeform";
             readonly kind: "bool";
-            readonly label: "等厚";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly when: {
@@ -2163,7 +2163,7 @@ export declare const TOOL_OPTIONS: {
         };
         readonly lock: {
             readonly kind: "bool";
-            readonly label: "吸附";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly icon: "snap-master";
@@ -2171,14 +2171,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGeometry: {
             readonly stored: "to_geometry";
             readonly kind: "bool";
-            readonly label: "吸到几何";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "snap-to-geometry";
@@ -2186,14 +2186,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGrid: {
             readonly stored: "to_grid";
             readonly kind: "bool";
-            readonly label: "取整";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly icon: "snap-to-grid";
@@ -2201,14 +2201,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapLength: {
             readonly stored: "length";
             readonly kind: "enum";
-            readonly label: "吸附长度";
+            readonly label: string;
             readonly values: {
                 id: string;
                 label: string;
@@ -2219,12 +2219,12 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
         };
         readonly pickVerts: {
             readonly stored: "points";
             readonly kind: "bool";
-            readonly label: "点";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-vertex";
@@ -2232,13 +2232,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickEdges: {
             readonly stored: "edges";
             readonly kind: "bool";
-            readonly label: "边";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-edge";
@@ -2246,13 +2246,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickFaces: {
             readonly stored: "faces";
             readonly kind: "bool";
-            readonly label: "面";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-face";
@@ -2260,7 +2260,7 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
     };
@@ -2268,7 +2268,7 @@ export declare const TOOL_OPTIONS: {
     readonly shrink: {
         readonly lock: {
             readonly kind: "bool";
-            readonly label: "吸附";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly icon: "snap-master";
@@ -2276,14 +2276,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGeometry: {
             readonly stored: "to_geometry";
             readonly kind: "bool";
-            readonly label: "吸到几何";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "snap-to-geometry";
@@ -2291,14 +2291,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGrid: {
             readonly stored: "to_grid";
             readonly kind: "bool";
-            readonly label: "取整";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly icon: "snap-to-grid";
@@ -2306,14 +2306,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapLength: {
             readonly stored: "length";
             readonly kind: "enum";
-            readonly label: "吸附长度";
+            readonly label: string;
             readonly values: {
                 id: string;
                 label: string;
@@ -2324,23 +2324,23 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
         };
         readonly even: {
             readonly kind: "bool";
-            readonly label: "等厚";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "膨胀";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickVerts: {
             readonly stored: "points";
             readonly kind: "bool";
-            readonly label: "点";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-vertex";
@@ -2348,13 +2348,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickEdges: {
             readonly stored: "edges";
             readonly kind: "bool";
-            readonly label: "边";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-edge";
@@ -2362,13 +2362,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickFaces: {
             readonly stored: "faces";
             readonly kind: "bool";
-            readonly label: "面";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-face";
@@ -2376,7 +2376,7 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
     };
@@ -2384,7 +2384,7 @@ export declare const TOOL_OPTIONS: {
     readonly circle: {
         readonly segments: {
             readonly kind: "number";
-            readonly label: "段数";
+            readonly label: string;
             readonly def: 24;
             readonly min: 3;
             readonly max: 96;
@@ -2396,14 +2396,14 @@ export declare const TOOL_OPTIONS: {
     readonly compass: {
         readonly shape: {
             readonly kind: "enum";
-            readonly label: "画";
+            readonly label: string;
             readonly values: readonly [{
                 readonly id: "circle";
-                readonly label: "圆";
+                readonly label: string;
                 readonly hint: "参考圆：画在圆心所在的平面上";
             }, {
                 readonly id: "sphere";
-                readonly label: "球";
+                readonly label: string;
                 readonly hint: "参考球：离球心固定距离的点都吸得到（关卡里「绳子够得到哪」）";
             }];
             readonly def: "circle";
@@ -2437,7 +2437,7 @@ export declare const TOOL_OPTIONS: {
         };
         readonly segments: {
             readonly kind: "number";
-            readonly label: "段数";
+            readonly label: string;
             readonly def: 12;
             readonly min: 2;
             readonly max: 96;
@@ -2450,7 +2450,7 @@ export declare const TOOL_OPTIONS: {
     readonly origin: {
         readonly lock: {
             readonly kind: "bool";
-            readonly label: "吸附";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly icon: "snap-master";
@@ -2458,14 +2458,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGeometry: {
             readonly stored: "to_geometry";
             readonly kind: "bool";
-            readonly label: "吸到几何";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "snap-to-geometry";
@@ -2473,14 +2473,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGrid: {
             readonly stored: "to_grid";
             readonly kind: "bool";
-            readonly label: "取整";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly icon: "snap-to-grid";
@@ -2488,14 +2488,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapLength: {
             readonly stored: "length";
             readonly kind: "enum";
-            readonly label: "吸附长度";
+            readonly label: string;
             readonly values: {
                 id: string;
                 label: string;
@@ -2506,7 +2506,7 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
         };
     };
     readonly axes: {
@@ -2530,24 +2530,24 @@ export declare const TOOL_OPTIONS: {
     readonly transform: {
         readonly drag: {
             readonly kind: "enum";
-            readonly label: "空处拖";
+            readonly label: string;
             readonly control: {
                 readonly name: "icon_select";
             };
             readonly values: readonly [{
                 readonly id: "box";
-                readonly label: "框";
-                readonly hint: "拉一个矩形，整个框进来的才算";
+                readonly label: string;
+                readonly hint: string;
                 readonly icon: "select-rectangle";
             }, {
                 readonly id: "lasso";
-                readonly label: "套索";
-                readonly hint: "画一圈，整个圈进来的才算";
+                readonly label: string;
+                readonly hint: string;
                 readonly icon: "select-freehand";
             }, {
                 readonly id: "circle";
-                readonly label: "刷选";
-                readonly hint: "按住刷过去，刷到的都算";
+                readonly label: string;
+                readonly hint: string;
                 readonly icon: "select-pen";
             }];
             readonly def: "box";
@@ -2558,7 +2558,7 @@ export declare const TOOL_OPTIONS: {
         readonly preserveUv: {
             readonly stored: "correct_face_attributes";
             readonly kind: "bool";
-            readonly label: "保持 UV";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly share: "preserve_uv";
@@ -2569,7 +2569,7 @@ export declare const TOOL_OPTIONS: {
         };
         readonly copy: {
             readonly kind: "bool";
-            readonly label: "复制";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly when: {
@@ -2578,7 +2578,7 @@ export declare const TOOL_OPTIONS: {
         };
         readonly lock: {
             readonly kind: "bool";
-            readonly label: "吸附";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly icon: "snap-master";
@@ -2586,14 +2586,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGeometry: {
             readonly stored: "to_geometry";
             readonly kind: "bool";
-            readonly label: "吸到几何";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "snap-to-geometry";
@@ -2601,14 +2601,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGrid: {
             readonly stored: "to_grid";
             readonly kind: "bool";
-            readonly label: "取整";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly icon: "snap-to-grid";
@@ -2616,14 +2616,14 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
             readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapLength: {
             readonly stored: "length";
             readonly kind: "enum";
-            readonly label: "吸附长度";
+            readonly label: string;
             readonly values: {
                 id: string;
                 label: string;
@@ -2634,39 +2634,39 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "对齐";
+            readonly section: string;
         };
         readonly orient: {
             readonly stored: "orientation";
             readonly kind: "enum";
-            readonly label: "朝向";
+            readonly label: string;
             readonly control: {
                 readonly name: "icon_select";
             };
             readonly values: readonly [{
                 readonly id: "axes";
-                readonly label: "坐标架";
+                readonly label: string;
                 readonly hint: "坐标架工具定的那一套轴";
                 readonly icon: "orient-axes";
                 readonly disabled: "坐标架工具还没做";
             }, {
                 readonly id: "object";
-                readonly label: "物体";
+                readonly label: string;
                 readonly hint: "这一层自己的轴；只选着一个部件 = 这个部件自己的轴";
                 readonly icon: "orient-object";
             }, {
                 readonly id: "world";
-                readonly label: "世界";
+                readonly label: string;
                 readonly hint: "世界的 X / Y / Z";
                 readonly icon: "orient-world";
             }, {
                 readonly id: "normal";
-                readonly label: "法向";
+                readonly label: string;
                 readonly hint: "选中的面的法向 = Z（边 / 点 = 连着的面的平均）";
                 readonly icon: "orient-normal";
             }, {
                 readonly id: "custom";
-                readonly label: "自定义";
+                readonly label: string;
                 readonly hint: "改过的轴：只管这一次变换，落定就回到原来那一档";
                 readonly icon: "orient-custom";
                 readonly disabled: "按改轴（Ctrl + .）改过轴才有；点别的档 = 丢掉改过的";
@@ -2676,33 +2676,33 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "把手";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pivot: {
             readonly kind: "enum";
-            readonly label: "变换中心";
+            readonly label: string;
             readonly control: {
                 readonly name: "icon_select";
             };
             readonly values: readonly [{
                 readonly id: "object";
-                readonly label: "物体";
-                readonly hint: "这一层的原点";
+                readonly label: string;
+                readonly hint: string;
                 readonly icon: "pivot-object";
             }, {
                 readonly id: "center";
-                readonly label: "中间";
+                readonly label: string;
                 readonly hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）；只选着一个部件 = 这个部件的原点";
                 readonly icon: "pivot-center";
             }, {
                 readonly id: "bottom";
-                readonly label: "底面中间";
+                readonly label: string;
                 readonly hint: "包围盒最低那一面的中心：缩放时底不动、往地上摆时拿底去对";
                 readonly icon: "pivot-bottom";
             }, {
                 readonly id: "custom";
-                readonly label: "自定义";
+                readonly label: string;
                 readonly hint: "改过的变换中心：只管这一次变换，落定就回到原来那一档";
                 readonly icon: "pivot-custom";
                 readonly disabled: "按改轴（Ctrl + .）改过中心才有；点别的档 = 丢掉改过的";
@@ -2712,13 +2712,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "把手";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickVerts: {
             readonly stored: "points";
             readonly kind: "bool";
-            readonly label: "点";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-vertex";
@@ -2726,13 +2726,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickEdges: {
             readonly stored: "edges";
             readonly kind: "bool";
-            readonly label: "边";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-edge";
@@ -2740,13 +2740,13 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly pickFaces: {
             readonly stored: "faces";
             readonly kind: "bool";
-            readonly label: "面";
+            readonly label: string;
             readonly def: true;
             readonly scope: "session";
             readonly icon: "select-face";
@@ -2754,22 +2754,22 @@ export declare const TOOL_OPTIONS: {
             readonly when: {
                 readonly mode: readonly ["freeform"];
             };
-            readonly section: "拾取范围";
+            readonly section: string;
             readonly pinned: "bar";
         };
         readonly proportional: {
             readonly stored: "enabled";
             readonly kind: "bool";
-            readonly label: "软选择";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
         };
         readonly proportionalSize: {
             readonly stored: "size";
             readonly kind: "number";
-            readonly label: "软半径";
+            readonly label: string;
             readonly def: 1;
             readonly min: 0.001;
             readonly max: 10000;
@@ -2779,7 +2779,7 @@ export declare const TOOL_OPTIONS: {
             };
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
             readonly pinned: "fader";
             readonly shownWhen: {
                 readonly key: "proportional";
@@ -2789,36 +2789,36 @@ export declare const TOOL_OPTIONS: {
         readonly proportionalFalloff: {
             readonly stored: "falloff";
             readonly kind: "enum";
-            readonly label: "衰减";
+            readonly label: string;
             readonly values: readonly [{
                 readonly id: "smooth";
-                readonly label: "平滑";
+                readonly label: string;
             }, {
                 readonly id: "sphere";
-                readonly label: "球";
+                readonly label: string;
             }, {
                 readonly id: "root";
-                readonly label: "根";
+                readonly label: string;
             }, {
                 readonly id: "inverse_square";
-                readonly label: "反平方";
+                readonly label: string;
             }, {
                 readonly id: "sharp";
-                readonly label: "尖";
+                readonly label: string;
             }, {
                 readonly id: "linear";
-                readonly label: "线性";
+                readonly label: string;
             }, {
                 readonly id: "constant";
-                readonly label: "常数";
+                readonly label: string;
             }, {
                 readonly id: "random";
-                readonly label: "随机";
+                readonly label: string;
             }];
             readonly def: "smooth";
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
             readonly shownWhen: {
                 readonly key: "proportional";
                 readonly in: readonly ["true"];
@@ -2829,14 +2829,14 @@ export declare const TOOL_OPTIONS: {
         readonly proportionalOpacity: {
             readonly stored: "opacity";
             readonly kind: "number";
-            readonly label: "不透明度";
+            readonly label: string;
             readonly def: 1;
             readonly min: 0.01;
             readonly max: 1;
             readonly step: 0.001;
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
             readonly pinned: "fader";
             readonly shownWhen: {
                 readonly key: "proportional";
@@ -2846,11 +2846,11 @@ export declare const TOOL_OPTIONS: {
         readonly proportionalConnected: {
             readonly stored: "connected";
             readonly kind: "bool";
-            readonly label: "只沿连着的";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
             readonly shownWhen: {
                 readonly key: "proportional";
                 readonly in: readonly ["true"];
@@ -2859,11 +2859,11 @@ export declare const TOOL_OPTIONS: {
         readonly proportionalProjected: {
             readonly stored: "projected";
             readonly kind: "bool";
-            readonly label: "按视线投影";
+            readonly label: string;
             readonly def: false;
             readonly scope: "session";
             readonly share: "proportional";
-            readonly section: "软选择";
+            readonly section: string;
             readonly shownWhen: {
                 readonly key: "proportional";
                 readonly in: readonly ["true"];
@@ -2878,7 +2878,7 @@ export declare const TOOL_OPTIONS: {
             readonly label: "动作";
             readonly values: readonly [{
                 readonly id: "weld";
-                readonly label: "焊接";
+                readonly label: string;
             }, {
                 readonly id: "split";
                 readonly label: "拆开";
@@ -2934,7 +2934,7 @@ export declare const TOOL_OPTIONS: {
     readonly brush: {
         readonly strength: {
             readonly kind: "number";
-            readonly label: "力度";
+            readonly label: string;
             readonly def: 0.5;
             readonly min: 0.05;
             readonly max: 1;
@@ -2945,7 +2945,7 @@ export declare const TOOL_OPTIONS: {
     readonly paint_pen: {
         readonly brush: {
             readonly kind: "enum";
-            readonly label: "笔架";
+            readonly label: string;
             readonly values: {
                 id: string;
                 label: string;
@@ -2956,19 +2956,19 @@ export declare const TOOL_OPTIONS: {
         };
         readonly color: {
             readonly kind: "color";
-            readonly label: "颜色";
+            readonly label: string;
             readonly def: "#202020";
             readonly scope: "doc";
             readonly pinned: "quick";
         };
         readonly size: {
             readonly kind: "number";
-            readonly label: "大小";
+            readonly label: string;
             readonly def: 6;
             readonly min: 1;
             readonly max: 800;
             readonly step: 1;
-            readonly unit: "像素";
+            readonly unit: string;
             readonly scope: "doc";
             readonly pinned: "fader";
             readonly shownWhen: {
@@ -2979,7 +2979,7 @@ export declare const TOOL_OPTIONS: {
         readonly pixelSize: {
             readonly stored: "pixel_size";
             readonly kind: "number";
-            readonly label: "大小";
+            readonly label: string;
             readonly def: 1;
             readonly min: 1;
             readonly max: 64;
@@ -2994,7 +2994,7 @@ export declare const TOOL_OPTIONS: {
         };
         readonly opacity: {
             readonly kind: "number";
-            readonly label: "不透明度";
+            readonly label: string;
             readonly def: 1;
             readonly min: 0.01;
             readonly max: 1;
@@ -3004,7 +3004,7 @@ export declare const TOOL_OPTIONS: {
         };
         readonly hardness: {
             readonly kind: "number";
-            readonly label: "硬度";
+            readonly label: string;
             readonly def: 0.75;
             readonly min: 0;
             readonly max: 1;
@@ -3019,7 +3019,7 @@ export declare const TOOL_OPTIONS: {
     readonly paint_eraser: {
         readonly brush: {
             readonly kind: "enum";
-            readonly label: "笔架";
+            readonly label: string;
             readonly values: {
                 id: string;
                 label: string;
@@ -3030,12 +3030,12 @@ export declare const TOOL_OPTIONS: {
         };
         readonly size: {
             readonly kind: "number";
-            readonly label: "大小";
+            readonly label: string;
             readonly def: 30;
             readonly min: 1;
             readonly max: 800;
             readonly step: 1;
-            readonly unit: "像素";
+            readonly unit: string;
             readonly scope: "doc";
             readonly pinned: "fader";
             readonly shownWhen: {
@@ -3046,7 +3046,7 @@ export declare const TOOL_OPTIONS: {
         readonly pixelSize: {
             readonly stored: "pixel_size";
             readonly kind: "number";
-            readonly label: "大小";
+            readonly label: string;
             readonly def: 1;
             readonly min: 1;
             readonly max: 64;
@@ -3061,7 +3061,7 @@ export declare const TOOL_OPTIONS: {
         };
         readonly opacity: {
             readonly kind: "number";
-            readonly label: "不透明度";
+            readonly label: string;
             readonly def: 1;
             readonly min: 0.01;
             readonly max: 1;
@@ -3071,7 +3071,7 @@ export declare const TOOL_OPTIONS: {
         };
         readonly hardness: {
             readonly kind: "number";
-            readonly label: "硬度";
+            readonly label: string;
             readonly def: 0.5;
             readonly min: 0;
             readonly max: 1;
@@ -3088,7 +3088,7 @@ export declare const TOOL_OPTIONS: {
     readonly paint_bucket: {
         readonly color: {
             readonly kind: "color";
-            readonly label: "颜色";
+            readonly label: string;
             readonly def: "#202020";
             readonly scope: "doc";
             readonly share: "paint_pen";
@@ -3096,7 +3096,7 @@ export declare const TOOL_OPTIONS: {
         };
         readonly erase: {
             readonly kind: "bool";
-            readonly label: "清空";
+            readonly label: string;
             readonly def: false;
             readonly scope: "doc";
             readonly pinned: "quick";
@@ -3104,7 +3104,7 @@ export declare const TOOL_OPTIONS: {
         readonly stopAtSharp: {
             readonly stored: "stop_at_sharp";
             readonly kind: "bool";
-            readonly label: "停在棱";
+            readonly label: string;
             readonly def: true;
             readonly scope: "doc";
             readonly pinned: "bar";
@@ -3112,7 +3112,7 @@ export declare const TOOL_OPTIONS: {
         readonly stopAtUvSeam: {
             readonly stored: "stop_at_uv_seam";
             readonly kind: "bool";
-            readonly label: "停在 UV 接缝";
+            readonly label: string;
             readonly def: true;
             readonly scope: "doc";
             readonly pinned: "bar";
@@ -3120,7 +3120,7 @@ export declare const TOOL_OPTIONS: {
         readonly closeGaps: {
             readonly stored: "close_gaps";
             readonly kind: "bool";
-            readonly label: "容隙";
+            readonly label: string;
             readonly def: false;
             readonly scope: "doc";
             readonly pinned: "bar";
@@ -3128,7 +3128,7 @@ export declare const TOOL_OPTIONS: {
         readonly gapWidth: {
             readonly stored: "gap_width";
             readonly kind: "number";
-            readonly label: "缺口宽";
+            readonly label: string;
             readonly def: 4;
             readonly min: 1;
             readonly max: 32;
@@ -3144,7 +3144,7 @@ export declare const TOOL_OPTIONS: {
         readonly autoExpand: {
             readonly stored: "auto_expand";
             readonly kind: "bool";
-            readonly label: "自动扩张";
+            readonly label: string;
             readonly def: false;
             readonly scope: "doc";
             readonly pinned: "bar";
@@ -3152,7 +3152,7 @@ export declare const TOOL_OPTIONS: {
         readonly expandWidth: {
             readonly stored: "expand_width";
             readonly kind: "number";
-            readonly label: "扩张";
+            readonly label: string;
             readonly def: 1;
             readonly min: 1;
             readonly max: 32;
@@ -3167,7 +3167,7 @@ export declare const TOOL_OPTIONS: {
         };
         readonly tolerance: {
             readonly kind: "number";
-            readonly label: "容差";
+            readonly label: string;
             readonly def: 20;
             readonly min: 0;
             readonly max: 100;
@@ -3179,10 +3179,10 @@ export declare const TOOL_OPTIONS: {
     readonly surface: {
         readonly tier: {
             readonly kind: "enum";
-            readonly label: "范围";
+            readonly label: string;
             readonly values: readonly [{
                 readonly id: "smooth";
-                readonly label: "平滑组";
+                readonly label: string;
                 readonly hint: "沿软边连通的面 = 一张逻辑面（单击）";
             }, {
                 readonly id: "sharp";
@@ -3190,7 +3190,7 @@ export declare const TOOL_OPTIONS: {
                 readonly hint: "沿软边或夹角 ≤ 阈值的边连通的面（双击）";
             }, {
                 readonly id: "connected";
-                readonly label: "连通体";
+                readonly label: string;
                 readonly hint: "沿任何边连通的面（三击）";
             }];
             readonly def: "smooth";
@@ -3199,7 +3199,7 @@ export declare const TOOL_OPTIONS: {
         readonly sharpDeg: {
             readonly stored: "sharp_deg";
             readonly kind: "number";
-            readonly label: "锐角阈值";
+            readonly label: string;
             readonly def: 20;
             readonly min: 1;
             readonly max: 90;

@@ -30,6 +30,8 @@ export interface PlanarBrepRead {
     position(point: number): Grid;
     /** 这个点的归属：组的行号，−1 = 散几何。边看端点，面看外圈第一个角的点。 */
     group(point: number): number;
+    /** 删掉组内最后一个点时一起撤组。段里只问反查的第一项。 */
+    groupHasPoints(group: number): boolean;
     /** 边的两头，照它自己写的先后。 */
     ends(edge: number): readonly [number, number];
     /** 这对点之间的边；没有 = −1。段里的一份从两头轮流走，活随边少的那一头涨。 */

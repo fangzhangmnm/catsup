@@ -83,7 +83,7 @@
     },
     "definitions": {
       "fields": ["_etag", "_timestamp", "content", "unlisted"],
-      "tenants": ["brep", "color_settings", "default_smooth_mode", "empty", "geometry_type", "hidden", "image_mapping", "layer", "locked", "mesh", "modifiers", "parts", "root", "select_locked", "transform", "unknown_type", "uv_layout", "uv_policy", "view_layer"]
+      "tenants": ["brep", "color_settings", "default_smooth_mode", "empty", "geometry_type", "hidden", "image_mapping", "layer", "locked", "mesh", "modifiers", "parts", "planar_brep", "root", "select_locked", "transform", "unknown_type", "uv_layout", "uv_policy", "view_layer"]
     },
     "editor_scenes": {
       "fields": ["_etag", "_timestamp", "content", "unlisted"],
@@ -209,6 +209,10 @@
       "fields": ["edges", "faces", "points"],
       "tenants": []
     },
+    "planar_brep": {
+      "fields": ["tables"],
+      "tenants": []
+    },
     "preserve_uv": {
       "fields": ["correct_face_attributes"],
       "tenants": []
@@ -316,6 +320,9 @@
     "truth columns of geometry type mesh": {
       "2": ["corner.edge: index x1 -> edge", "corner.next: index x1 -> corner", "corner.point: index x1 -> point", "edge.point: index x2 -> point", "face.corner: index x1 -> corner", "point.position: float_with_unit x3"],
       "3": ["corner.edge: index x1 -> edge", "corner.next: index x1 -> corner", "corner.point: index x1 -> point", "edge.point: index x2 -> point", "face.corner: index x1 -> corner", "point.position: float_with_unit x3"]
+    },
+    "truth columns of geometry type planar_brep": {
+      "2": ["corner.edge: index x1 -> edge", "corner.next: index x1 -> corner", "corner.point: index x1 -> point", "edge.point: index x2 -> point", "face.corner: index x1 -> corner", "face.front_clockwise: bool x1", "face.plane: float_with_unit x9", "group.axes: float_with_unit x9", "hole.corner: index x1 -> corner", "hole.face: index x1 -> face", "point.group: index x1 -> group", "point.position: float_with_unit x3"]
     }
   }
 }

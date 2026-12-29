@@ -21,9 +21,9 @@ export declare function hierarchyItems(ctx: ToolCtx, at: PointerSample, pop: Con
  *  交回和右键「层次编辑」那一栏同一份的项（一项）；做不了 = 一项 disabled、hint 写为什么（交互的动作门照它说「做不了」）；不是这几个动作 = null。
  *  和右键不一样的只有一处：键没有「弹之前先只选点中的那一个」，照现在的选区判；合并进这个的「这个」= 光标下的那一份（老程序 Ctrl+J 的 mergeUnderCursor）。 */
 export declare const HIERARCHY_KEYS: {
-    readonly "component.make": "做成组件";
-    readonly "component.explode": "炸开";
-    readonly "component.mergeInto": "合并进这个";
-    readonly "component.separate": "分离成同级";
+    readonly "component.make": string;
+    readonly "component.explode": string;
+    readonly "component.mergeInto": string;
+    readonly "component.separate": string;
 };
 export declare function hierarchyKeyItems(ctx: ToolCtx, at: PointerSample | null, action: string, elementPoints: ElementPoints): SelectionWindowItem[] | null;
