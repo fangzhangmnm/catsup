@@ -46,10 +46,14 @@ const LINE = ["src/systems/document-lifecycle",   /* 文档的生命周期这一
   // 上岸表第 137 件「接库」（2026-12-09 Claude Fable 5.2）：新的线里新写的三个文件（同步库的接缝、同步库的界面包、图库接到网页上），不是翻译层；
   //   加四个转正的外壳文件（都不认识老内核）：加密的编码器 src/encryption.ts 和它用的 src/crypto/zip.ts、src/crypto/sevenzip.ts（同步库要认得出图库里已有的加密件）、回来时没传的怎么办 src/app/cloud-return.ts（纯函数）
   "src/app/library-store.ts", "src/app/library-store-ui.ts", "src/app/library.ts", "src/encryption.ts", "src/crypto/zip.ts", "src/crypto/sevenzip.ts", "src/app/cloud-return.ts",
+  // 首发工单第 2 刀（2026-12-28 Claude Code）：新写的资源读口（只 import 部署方式的叶子文件），不是翻译层
+  "src/resources.ts",
   // 接线的一摊（2026-12-09 Claude Opus 5.5；持久化整理页第五节乙）：新的线里新写的两个文件（口令接到网页上、还原出厂），不是翻译层
   "src/app/passwords.ts", "src/app/reset-to-factory.ts",
   // ☰ 照老程序补齐（2026-12-10 Claude Fable 5.2）：新写的使用手册面板；调试日志面板转正（复现包改成由老的总接线递进来，面板自己不再连着老内核）；md-lite（什么都不 import）
   "src/app/help-sheet.ts", "src/app/debug-log-sheet.ts", "src/app/ui/md-lite.ts",
+  // 首发工单第 3 刀（2026-12-28 Claude Code）：使用手册面板的字（中文、英文的正文，快捷键表的英文），面板自己的两个数据文件，不是翻译层
+  "src/app/handbook.ts", "src/app/handbook-keys-en.ts",
   // 绘制返工工单第 5 刀（2026-12-16 Claude Opus 5.5）：画的旧图块什么时候压（只 import 画的包装）
   "src/app/painting-tile-compaction.ts",
   // 上岸表第 164、165、171 件「文件协议落实」（2026-12-03 Claude Fable 5.2）：文件协议里所有和版本有关的判断（纯模块，什么都不 import）。新的线里新写的，不是翻译层

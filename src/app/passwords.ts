@@ -14,6 +14,7 @@ import { getPassword, isUnlocked, lock as lockPasswords, onLockChange, onPasswor
 import { checkVerifier, clearVerifier, createVerifier, hasVerifier } from "../password-verifier.ts";
 import { forgetRemembered, onRememberChange, rememberAvailable, rememberChoice, rememberedUntil, restoreRemembered, setRememberChoice, wireRememberPassword } from "../remember-password.ts";
 import { appEncryption, passwordKeeper } from "../encryption.ts";
+import { assertSevenZip } from "../crypto/sevenzip.ts";
 import { verifierReady } from "./library-store.ts";
 import { openPasswordSheet } from "./ui/sheets.ts";
 import { showNotice } from "./ui/notice.ts";
@@ -104,7 +105,7 @@ export const sealPorts: SealPorts = {
   async open(bytes, fileName) {
     const key = keyOf(fileName), blob = new Blob([bytes as unknown as BlobPart]);
     let plain: Blob | null = null;
-    const ok = await ensureUnlocked(key, async (pw) => { plain = await appEncryption.tryDecryptEncryptedBlob(blob, pw); return plain !== null; }, "打开加密的文件");
+    const ok = await ensureUnlocked(key, async (pw) => { await assertSevenZip(); plain = await appEncryption.tryDecryptEncryptedBlob(blob, pw); return plain !== null; }, "打开加密的文件");
     return ok && plain ? u8(plain) : null;
   },
   async pack(plain, fileName) {

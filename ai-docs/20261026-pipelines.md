@@ -1587,8 +1587,9 @@ user 12-02：「同一个mesh内部图元的的duplicate为什么需要外面的
 
 | 时刻 | 走哪里 | 碰多少东西 |
 |---|---|---|
-| 打包 itch 版 | `scripts/pack-itch.mjs` → `pack-site.mjs`：照 index.html 用到的文件拷一份 → 烤 `<meta name="deployment" content="itch">` → 自检（itch 的上限）→ zip | 整站（现在 11 个文件，约 2 MB） |
-| 打包备用版 | `scripts/pack-local.mjs`：同上拷一份 → 主程序内联进 index.html、页面安全策略里加它的哈希、烤 `local` 标记、去掉 manifest → 自检 → zip | 整站 |
+| 打包 itch 版 | `scripts/pack-itch.mjs` → `pack-site.mjs`：照 index.html 用到的文件、加上运行时才读的（`RUNTIME_FILES`：7-Zip）拷一份 → 烤 `<meta name="deployment" content="itch">` → 自检（itch 的上限）→ zip | 整站（2026-12-28：14 个文件，约 6.5 MB） |
+| 打包备用版 | `scripts/pack-local.mjs`：同上拷一份 → 主程序内联进 index.html、页面安全策略里加它的哈希、烤 `local` 标记、去掉 manifest → `7zz.wasm` 换成旁边的 `7zz.wasm.data.js`（base64 一行）→ 自检 → zip | 整站 |
+| 第一次加密、解密 | `src/crypto/sevenzip.ts` 载 `7zz.umd.js` → `src/resources.ts` 的 `getBytes`：官网、itch = fetch，备用版 = 插 `.data.js` 取完就删 → 核源码里钉的哈希 → 起 7-Zip。起不来 = 打开时照实说是 7-Zip 的事，不说口令不对（`assertSevenZip`）（2026-12-28，Claude Code） | 7-Zip 那 1.7 MB，一次打开的页面只取一次 |
 | 开机 | 总接线 `boot.ts` → `site-hint.ts` 的 `showHintLines(deployment(), deviceKvPersistent())`：开关表说要说官网 = 一句提示（15 秒自己收）；本机键值存不住 = 一句常驻的提示 | O(1) |
 | 存 | `local-file.ts` 问叶子文件 `embedded()`：被套着、或者浏览器不给保存框 = 下载的面板；否则系统的保存框、写回原文件 | 整份 |
 | 按在画布上 | 输入抽象层 `dom.ts` 的 `onDown`：这一页没有键盘焦点（被套在别人页面里）= 先要焦点 | O(1) |

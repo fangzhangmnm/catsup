@@ -171,6 +171,7 @@ import "./planar-brep-compare.test.ts";   // BRep 第 32 刀：同一串操作�
 import "./planar-brep-walk.test.ts";   // BRep 第 32 刀：planar-brep 的公共随机乱走，和故意做错的步（2026-12-25 Claude Code）
 import "./planar-brep-regions.test.ts";  // BRep 第 36 刀：从线到区域
 import "./planar-brep-settle.test.ts";   // BRep 第 35 刀：点和边的结算
+import "./handbook.test.ts";   // 使用手册：露出来的快捷键都有英文、没做的不出（2026-12-28 Claude Code，首发工单第 3 刀）
 import { run } from "./runner.mjs";
 // 漏登记守卫挪进了 test/test-tiers-guard.test.ts（2026-11-10 Opus，测试分档：串跑和并行都当一条测试跑）。
 
