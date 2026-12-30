@@ -49,6 +49,11 @@ export function quaternionOf(r: readonly number[]): [number, number, number, num
   const l = Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
   return [q[0] / l, q[1] / l, q[2] / l, q[3] / l];
 }
+/** 旋转 → 绕哪根轴转多少度（0 到 180）。 */
+export function axisAngleOf(r: readonly number[]): { readonly axis: readonly [number, number, number]; readonly degrees: number } {
+  const q = quaternionOf(r), s = q[3] < 0 ? -1 : 1, l = hypot(q[0], q[1], q[2]);
+  return l < 1e-12 ? { axis: [0, 0, 1], degrees: 0 } : { axis: [s * q[0] / l, s * q[1] / l, s * q[2] / l], degrees: 2 * atan2(l, s * q[3]) * 180 / Math.PI };
+}
 export function rotationOfQuaternion(q: readonly number[]): number[] {
   const l = Math.sqrt(q[0]! * q[0]! + q[1]! * q[1]! + q[2]! * q[2]! + q[3]! * q[3]!) || 1, x = q[0]! / l, y = q[1]! / l, z = q[2]! / l, w = q[3]! / l;
   return [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)];

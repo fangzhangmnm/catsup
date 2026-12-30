@@ -8,7 +8,7 @@
 | 1 | done | - | 枢纽和四种格式的写出 |
 | 2 | done | 1 | 文档到枢纽，接导出入口 |
 | 3 | done | 1 | 四种格式的读入 |
-| 4 | todo | 2,3 | 枢纽到文档，接导入入口 |
+| 4 | done | 2,3 | 枢纽到文档，接导入入口 |
 | 5 | todo | 4 | 流程图、欠账、补丁号，推开发版 |
 <!-- /pwa-workorder -->
 
@@ -58,3 +58,4 @@ mesh 的现成命令 ◄──────────────────�
 
 - **第 1、3 刀**（2026-12-29，Claude Code）：全套 1881 过、画画内核 756 过。写出的四份用 three 的四个读取器和 gltf-validator 核过：位置、体积、法向、UV 的上下都对得上。读入另拿 14 份公开样例核过，六份二进制 FBX 里五份的位置和 three 读的一致（剩下一份 three 自己读不了）。文字版 FBX、Draco 压过的 GLB 明说读不了。字节库多了一个用它的（`test/workpiece-view-imports-guard.test.ts` 那一条跟着改）。
 - **第 2 刀**（2026-12-29，Claude Code）：全套 1884 过、画画内核 756 过。文档到场景 = `src/systems/model-exchange/`；角的法向从显示几何里原样搬成 `corner-normals.ts`，画面和导出用同一份。贴图取自 ORA 里合成好的那一张（画画内核写它的时候已经 defringe）。藏着的缺省不带、说出来，通知上一颗钮连着一起再导一次，没有开关要记。走查 = `scripts/probe-model-exchange-shot.mjs`（无头），下下来的四份用独立的读取器读过。
+- **第 4 刀**（2026-12-29，Claude Code）：全套 1889 过、画画内核 756 过。场景到文档 = `src/systems/model-exchange/to-document.ts`（只拼现成的命令），一步和马后炮 = `src/user-space/interaction/model-import-step.ts`。照导入工单第二节第 11、13、14、17 条。几张图用在一个网格上 = 并排放在一张画布上，一张图一个图层（一个定义只有一张颜色的画）。跨过不止一块的重复贴图没带，说出来。顺手修了 `mesh.replace_all` 十几万张面时撑爆调用栈（`src/freeform/commands.ts` 三处一次展开）。走查脚本加了导入那一半，公开样例里 11 份在无头页面里进得来（20 万张面的一份约 3 秒）。

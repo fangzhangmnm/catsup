@@ -84,6 +84,7 @@ import { mountUiAdapter } from "../user-space/ui-adapter/index.ts";
 import { mountDocumentPage } from "./document-page.ts";
 import { openImageImportEntries } from "./image-import-entry.ts";
 import { openModelExport } from "./model-export-entry.ts";
+import { openModelImportEntries } from "./model-import-entry.ts";
 import { FORMAT_WORDS } from "./model-exchange-words.ts";
 import type { FormatId } from "../model-exchange/index.ts";
 import { docModule } from "../systems/document-lifecycle/index.ts";
@@ -363,7 +364,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
 
   // 交互：组装在 src/user-space/interaction/assembly.ts（底座、交互内核、交互外围），这里只递零件、拿回三个口。
   //   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（下面的 overlay 读）。
-  const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, faceRegion: FREEFORM.faceRegion, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, { ...FREEFORM.newChild, seed: (asset) => newObjectSeed(FREEFORM.newChild.geometryType, asset) }], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, screen: screenPlacement, document: documentPort, windows: pageWindows, pageMenu, imageImports: imageImports.port, menus: { layers: inputGate.menus, popupContains: onPopupPage }, colorNaming: colorNaming(), autoTier: () => { const u = uxNow(); renderer.setLook(u.look); return u.ux.auto_tier(renderer.feelPerRenderPixel()); },   // 先把现在的画风交给引擎再问一格多大：人刚换了画风、下一帧还没画的时候也对
+  const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, faceRegion: FREEFORM.faceRegion, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, { ...FREEFORM.newChild, seed: (asset) => newObjectSeed(FREEFORM.newChild.geometryType, asset) }], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, screen: screenPlacement, document: documentPort, windows: pageWindows, pageMenu, imageImports: imageImports.port, modelImports: modelImports.port, menus: { layers: inputGate.menus, popupContains: onPopupPage }, colorNaming: colorNaming(), autoTier: () => { const u = uxNow(); renderer.setLook(u.look); return u.ux.auto_tier(renderer.feelPerRenderPixel()); },   // 先把现在的画风交给引擎再问一格多大：人刚换了画风、下一帧还没画的时候也对
     snapPlanes: (asset) => modifierClipPlanes(doc.reader, asset) });   // 吸附对象照名字拿（自由建模的注册单登的）
   /** 上一次同步点看到的「现在在哪一层」（交互交的，active-path.ts 的读法）。 */
   let layerSeen = interaction.layerPath();
@@ -493,7 +494,7 @@ function closeDocument(): void {
 
 // ---------- 文档的生命周期：新建、打开、保存、开着的是哪一份（上岸表第 132 件） ----------
 /** 页面这一级的动作（☰ 里文档那几项之外的；2026-12-10 照老程序的 ☰ 补齐、分三页，user：「我想回归的就是这个」）。在哪一页 = 放置表 MENU_TABS 的 id。
- *  文件页：导入图片、粘贴图片；「导出…」下面的四种模型格式（模型进出工单第 2 刀，2026-12-29）。
+ *  文件页：导入模型、导入图片、粘贴图片；「导出…」下面的四种模型格式（模型进出工单第 2 刀，2026-12-29）。
  *  设置页：「口令」一段；「开发者」一段（还原出厂设置；家族规则第 2½ 条）。
  *  帮助页：使用手册、调试日志、强制更新（行尾 = 版本号；清自家前缀的缓存再重启，家族规则：这颗钮留在普通菜单）。 */
 const FACTORY_RESET = "page.factoryReset", HELP = "page.help", DEBUG_LOG = "page.debugLog", FORCE_UPDATE = "page.forceUpdate";
@@ -501,12 +502,15 @@ const FACTORY_RESET = "page.factoryReset", HELP = "page.help", DEBUG_LOG = "page
 const IMPORT_IMAGE = "page.importImage", PASTE_IMAGE = "page.pasteImage";
 /** 导入图片的三个入口（src/app/image-import-entry.ts）：做不了的事进一条通知。 */
 const imageImports = openImageImportEntries({ say: (text) => showNotice({ text, level: "error" }) });
+/** 导入模型（模型进出工单第 4 刀）：选文件；拖进来也走它（mountDocumentPage 的 dropOther：先认模型，再认图片——模型可能带着贴图一起来）。 */
+const IMPORT_MODEL = "page.importModel", modelImports = openModelImportEntries();
 /** 导出成别的软件的格式（模型进出工单第 2 刀）：挂在文件页「导出…」下面，id = 前缀 + 格式。 */
 const EXPORT_MODEL = "page.exportModel.";
 const modelExport = openModelExport(() => (opened ? { doc: opened.doc, scene: opened.scene, name: lifecycle.state().name } : null));
 const pageMenu: PageMenuPort = {
   items: () => [
     ...FORMAT_WORDS.map((x) => ({ id: EXPORT_MODEL + x.id, label: x.label, tip: x.tip, into: EXPORT_MENU })),
+    { id: IMPORT_MODEL, label: uiText("导入模型…", "Import model…"), icon: "import", tab: "file", tip: uiText("GLB、FBX、3MF、OBJ。贴图和 .mtl 一起选，或者打成一个 zip；也可以拖进来", "GLB, FBX, 3MF or OBJ. Select textures and .mtl together, or a zip. Or drop them here") },
     { id: IMPORT_IMAGE, label: uiText("导入图片…", "Import image…"), icon: "image", tab: "file", tip: uiText("也可以拖进来、粘贴（Ctrl+V）", "Or drop an image or paste (Ctrl+V)") },
     { id: PASTE_IMAGE, label: uiText("粘贴图片", "Paste image"), icon: "paste", tab: "file", tip: uiText("剪贴板里的图", "Clipboard image") },
     ...passwordMenuItems().map((x) => ({ ...x, tab: "settings" })),
@@ -519,6 +523,7 @@ const pageMenu: PageMenuPort = {
   act(id) {
     if (passwordMenuAct(id)) return;
     if (id.startsWith(EXPORT_MODEL)) { modelExport.run(id.slice(EXPORT_MODEL.length) as FormatId); return; }
+    if (id === IMPORT_MODEL) { modelImports.pick(); return; }
     if (id === IMPORT_IMAGE) { imageImports.pick(); return; }
     if (id === PASTE_IMAGE) { imageImports.port.paste(); return; }
     if (id === FACTORY_RESET) void resetToFactory({ beforeWipe: () => lifecycle.libraryFlush() });
@@ -540,7 +545,7 @@ const pwa = initPwaShell({
 if (new URLSearchParams(location.search).has("reset")) showNotice({ text: `已清缓存重启 · ${APP_VERSION}`, level: "info" });
 
 const libraryHost = mountLibrary();
-const lifecycle = mountDocumentPage({ library: libraryHost.deps, blobs: PAINTING_BLOBS, build: () => { const build = documentBuild(documentOptions()); return (contents) => { const doc = withGeometryReadings(build(contents)); configureStrokeCoverage(doc, STROKE_COVERAGE); return doc; }; } /* 每份文档建好就递「几何类型 → 读法」（修改器工单第 1 刀） */, seed: seedNewDocument, runStep: (doc, commands, label) => { apiOf(doc).runGesture(commands, { label }); }, fits, show: openDocument, hide: closeDocument, workbench: workbenchStored, workbenchTenant: { place: WORKBENCH_PLACE, client: workbenchClient(WORKBENCH_KEYS) }, directories: [referenceDirectory], thumbnail: thumbnailNow, seal: sealPorts }, (files) => imageImports.fromFiles(files));
+const lifecycle = mountDocumentPage({ library: libraryHost.deps, blobs: PAINTING_BLOBS, build: () => { const build = documentBuild(documentOptions()); return (contents) => { const doc = withGeometryReadings(build(contents)); configureStrokeCoverage(doc, STROKE_COVERAGE); return doc; }; } /* 每份文档建好就递「几何类型 → 读法」（修改器工单第 1 刀） */, seed: seedNewDocument, runStep: (doc, commands, label) => { apiOf(doc).runGesture(commands, { label }); }, fits, show: openDocument, hide: closeDocument, workbench: workbenchStored, workbenchTenant: { place: WORKBENCH_PLACE, client: workbenchClient(WORKBENCH_KEYS) }, directories: [referenceDirectory], thumbnail: thumbnailNow, seal: sealPorts }, (files) => modelImports.fromFiles(files) || imageImports.fromFiles(files));
 // 开局照部署方式说的话（官网在哪；这个浏览器存不住东西）：上岸表第 136 件，src/app/site-hint.ts
 showHintLines(deployment(), deviceKvPersistent());
 // API 里在文档外面的那一类（上岸表第 168 件）：整页一个登记处，现在只有文档的生命周期的 doc 模块。

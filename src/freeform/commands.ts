@@ -384,7 +384,7 @@ const ADD_MOVE_AND_PICK_COMMANDS = [
     for (const e of edits) {
       const t = meshTable(S.reader, S, g, e.domain)!;
       for (const name of e.addColumns) t.addColumn(builtinColumnOf(MESH_GEOMETRY_TYPE, e.domain, name)!);
-      if (e.addRows) { const rows = t.addRows(e.addRows); if (e.domain === "face") tableFaces.push(...rows); }
+      if (e.addRows) { const rows = t.addRows(e.addRows); if (e.domain === "face") for (const f of rows) tableFaces.push(f);   /* 十几万张面一次展开成参数会撑爆调用栈（模型进出工单第 4 刀，2026-12-29） */ }
       for (const s of e.set) t.set(s.name, s.rows, s.values);
       if (e.removeRows.length) t.removeRows(e.removeRows);
     }
@@ -1695,8 +1695,8 @@ function runFreeform(c: FreeformCommandSpec<string, Params>, clip: ClipSource | 
       for (const gl of opened) gl.active.settle();   // Active Selection 指着的行这一条命令里没了、不再选中 = 清空（上岸表第 126 件；只在这一处，命令里不各写一遍）
       for (const gl of opened) for (const x of gl.book.comments) comment(x);   // 中间层的话接到命令的口上
       // 这样东西里哪几张面换了（并起来的、新长的）：交给在面上挂着东西的那几家（下面 announceFacesChanged）。抄进另一个定义的不在这里：那是「到了」，统筹的命令叫
-      for (const gl of opened) if (gl.asset === own) { changed.born.push(...gl.book.born("face")); changed.joined.push(...gl.book.joined().map(joinedJson)); }
-      changed.born.push(...tableFaces);
+      for (const gl of opened) if (gl.asset === own) { for (const f of gl.book.born("face")) changed.born.push(f); changed.joined.push(...gl.book.joined().map(joinedJson)); }
+      for (const f of tableFaces) changed.born.push(f);
       return out;
     } finally { opened = outerOpened; clipSource = outerClip; }
   });

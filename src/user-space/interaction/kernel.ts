@@ -77,6 +77,8 @@ import { openLastStepEdit, type LastStepEditDoc } from "./last-step-edit.ts";
 import { readEditorScene } from "../../../lib/editor-scene/index.ts";
 import { defaultImagePlace, imageImportStep } from "./image-import-step.ts";
 import type { ImageImport } from "../../image-import/index.ts";
+import { type ModelImport, modelImportStep } from "./model-import-step.ts";
+import { fmtLen } from "../../controller/units.ts";
 import { openDialogModule, type DialogDoc } from "./dialog.ts";
 import { openFieldDrag, type FieldStepSaid } from "./field-drag.ts";
 import { openHierarchyList, type HierarchyDeps } from "./lists/hierarchy.ts";
@@ -129,6 +131,8 @@ export interface ImageImportPort {
   /** 一次导入到了交给谁（只接一个；null = 不接，到了的那一头自己 close）。 */
   onImport(fn: ((imp: ImageImport) => void) | null): void;
 }
+/** 导入模型的口（模型进出工单第 4 刀，2026-12-29）：选文件、拖进来住 app 壳，读好了交给这里注册的那一个。换文档时的注销同上。 */
+export interface ModelImportPort { onImport(fn: ((model: ModelImport) => void) | null): void }
 export interface DocumentPort {
   state(): {
     /** 带后缀的文件名。 */
@@ -214,6 +218,8 @@ export interface InteractionKernelDeps {
   readonly menus?: OpenMenusPort;
   /** 导入图片（导入工单第一期第 3 刀）。不给 = 粘贴照旧说还没做。 */
   readonly imageImports?: ImageImportPort;
+  /** 导入模型（模型进出工单第 4 刀）。不给 = 没有。 */
+  readonly modelImports?: ModelImportPort;
   /** 导入的图生在这一层的原点、直接落定、马后炮里改（导入工单第一期第 5 刀）。不给 = 照第 3 刀开弹窗（测试用）。 */
   readonly imageLandsAtOrigin?: true;
   /** 给颜色起名（按颜色拆图层：新图层的名字 = 色名）；不给 = 名字写 #rrggbb。 */
@@ -351,6 +357,25 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     stale = true;
   };
   deps.imageImports?.onImport(startImport);
+
+  /** 一份读好的模型到了（模型进出工单第 4 刀）：在这一层的原点落定成一步，交给马后炮（./model-import-step.ts）。做不了 = 当场放掉、说为什么。 */
+  const startModelImport = (model: ModelImport): void => {
+    const name = uiText("导入模型", "Import model"), owner = open ? actions.layerAsset() : null;
+    if (!owner) { for (const x of model.images.values()) x.close(); if (open) refuse(uiText("导入模型：现在没有能放进去的一层", "Import model: nowhere to put it")); return; }
+    const edit = modelImportStep({ model, owner, mint: () => crypto.randomUUID() }), no = (why: string): void => { edit.release?.(); refuse(uiText(`${name}：${why}`, `${name}: ${why}`)); };
+    if (base.state.gesture || dialog.now() || fieldDrag.open) { no(uiText("手上一下没做完", "finish the current action first")); return; }
+    const before = doc.topHistoryStep();
+    try { doc.runGesture(edit.first(), { label: edit.title }); }
+    catch (e) { console.error("model import failed", e); no(e instanceof Error ? e.message : String(e)); return; }
+    if (doc.topHistoryStep() === before) { no(uiText("没做成", "nothing was added")); return; }
+    menus.closeAll(); setPopup(null);
+    lastStep.offer(doc.topHistoryStep(), edit);
+    model.landed(edit.notes);
+    const size = edit.size.map((x) => fmtLen(x, 2)).join(" × ");
+    say(uiText(`导入了「${model.parsed.name}」，${size}，在这一层的原点：马后炮里改单位、朝向、原点`, `Imported ${model.parsed.name}, ${size}, at the origin of this level. Change unit, axes and origin in Last step`));
+    stale = true;
+  };
+  deps.modelImports?.onImport(startModelImport);
 
   /** 开一扇弹窗：照这一份先填参数。开不了 = 提示行说为什么。 */
   const openDialog = (edit: Parameters<typeof dialog.open>[0], afterDone?: () => void): void => {
@@ -984,7 +1009,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     input,
     close() { if (!open) return; setPopup(null); fieldDrag.cancel(); if (dialog.now()) dialog.cancel();   // 弹窗开着就换文档 / 关页：像没做过
       lastStep.dismiss();   // 马后炮拿着的那一份（导入的原图）放掉
-      deps.imageImports?.onImport(null); deps.windows?.onColor(null); if (sampling) deps.windows?.sampling(false);
+      deps.imageImports?.onImport(null); deps.modelImports?.onImport(null); deps.windows?.onColor(null); if (sampling) deps.windows?.sampling(false);
       open = false; bc.close(); ac.close(); vc.close(); cc.close(); dc.close(); pc.close(); wnc?.close(); pmc?.close(); for (const l of lists.values()) l.close(); objectWindow.close(); cursors.clear(); },
   };
 }

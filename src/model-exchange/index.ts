@@ -16,7 +16,8 @@ import { THREE_MF } from "./formats/three-mf.ts";
 import { ExchangeError, type ExchangeNote, type ExchangeScene, Notes, withoutSkew } from "./scene.ts";
 
 export type { ExchangeImage, ExchangeMaterial, ExchangeMesh, ExchangeNode, ExchangeNote, ExchangeNoteCode, ExchangeScene, ExchangeErrorCode, Matrix34 } from "./scene.ts";
-export { ExchangeError, IDENTITY, Notes, trianglesOf, worldMatrices } from "./scene.ts";
+export { ExchangeError, IDENTITY, Notes, placedMeshes, trianglesOf, worldMatrices } from "./scene.ts";
+export { axisAngleOf, decompose } from "./matrix.ts";
 export type { Axis, Convention } from "./convention.ts";
 export { AXES, HUB, convertScene } from "./convention.ts";
 export { openArchive } from "./archive.ts";

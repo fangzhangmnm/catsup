@@ -52,7 +52,7 @@ export interface ExchangeScene {
 /** 没带过去、没读进来的东西，一样一条。count = 多少；names = 哪几样（要点名的才有）。 */
 export type ExchangeNoteCode =
   | "linesAndLoosePoints" | "zeroAreaFaces" | "openEdges" | "texturesNotCarried"
-  | "materialColors" | "otherTextures" | "missingImages" | "unsupportedImages" | "skins" | "morphs" | "animations" | "cameras" | "lights" | "curvesAndPatches" | "skewBaked" | "badFaces";
+  | "materialColors" | "otherTextures" | "missingImages" | "unsupportedImages" | "skins" | "morphs" | "animations" | "cameras" | "lights" | "curvesAndPatches" | "skewBaked" | "badFaces" | "repeatedTextures";
 export interface ExchangeNote { readonly code: ExchangeNoteCode; readonly count: number; readonly names?: readonly string[] }
 /** 攒 notes：同一样加在一起。 */
 export class Notes {

@@ -87,6 +87,7 @@ export interface InteractionParts {
   readonly windows?: InteractionKernelDeps["windows"];
   readonly pageMenu?: InteractionKernelDeps["pageMenu"];
   readonly imageImports?: InteractionKernelDeps["imageImports"];
+  readonly modelImports?: InteractionKernelDeps["modelImports"];
   /** 给颜色起名（按颜色拆图层）。不给 = 名字写 #rrggbb。 */
   readonly colorNaming?: InteractionKernelDeps["colorNaming"];
   /** 编辑辅助的「自动」在现在的画风里是哪一档（视图设置那两格写给人看）。 */
@@ -139,7 +140,7 @@ export function assembleInteraction(p: InteractionParts): Interaction {
     ...(p.snapPlanes ? { snapPlanes: p.snapPlanes } : {}) });
   const modeTools = new Set(tools.filter((t) => t.mode).map((t) => t.id));
   if (modeTools.has(wb.appState.get(TOOL, scene))) base.setTool(wb.appState.get(TOOL, scene));   // 记着的那一把没有模式工具的变体 = 留在底座开头的那一把
-  const kernel = openInteractionKernel({ doc, scene, base, wb, snap, xray, softEdgesVisible, registered: new Set(tools.map((t) => t.id)), modeTools, cursorTools: new Set(tools.filter((t) => !t.mode || (t.mode.kind !== "select-and-gizmos" && t.mode.kind !== "locked-selection-gizmos")).map((t) => t.id)), camAct: p.camAct, camera: p.camera, vp: p.vp, screen: p.screen, document: p.document, ...(p.windows ? { windows: p.windows } : {}), ...(p.pageMenu ? { pageMenu: p.pageMenu } : {}), ...(p.imageImports ? { imageImports: p.imageImports, imageLandsAtOrigin: true } : {}), ...(p.menus ? { menus: p.menus } : {}), ...(p.colorNaming ? { colorNaming: p.colorNaming } : {}), ...(p.autoTier ? { autoTier: p.autoTier } : {}) });
+  const kernel = openInteractionKernel({ doc, scene, base, wb, snap, xray, softEdgesVisible, registered: new Set(tools.map((t) => t.id)), modeTools, cursorTools: new Set(tools.filter((t) => !t.mode || (t.mode.kind !== "select-and-gizmos" && t.mode.kind !== "locked-selection-gizmos")).map((t) => t.id)), camAct: p.camAct, camera: p.camera, vp: p.vp, screen: p.screen, document: p.document, ...(p.windows ? { windows: p.windows } : {}), ...(p.pageMenu ? { pageMenu: p.pageMenu } : {}), ...(p.imageImports ? { imageImports: p.imageImports, imageLandsAtOrigin: true } : {}), ...(p.modelImports ? { modelImports: p.modelImports } : {}), ...(p.menus ? { menus: p.menus } : {}), ...(p.colorNaming ? { colorNaming: p.colorNaming } : {}), ...(p.autoTier ? { autoTier: p.autoTier } : {}) });
   const marks = openInteractionMarks({ base, doc, scene, layerPath, snap, camera: p.camera, vp: p.vp });
   // 画出来的全部东西的点（世界坐标；整个场景，不管在哪一层）：拍缩略图时裁切用（src/view/thumbnail-crop.ts，2026-12-14）。读的是吸附的世界（画出来的才在里面）。
   const drawnPoints = (): Pt3[] => {
