@@ -9,6 +9,7 @@ import { type OrbitCamera, type Viewport } from "../../view/camera.ts";
 import { type InteractionDoc } from "./actions.ts";
 import { type LastStepEditDoc } from "./last-step-edit.ts";
 import type { ImageImport } from "../../image-import/index.ts";
+import { type ModelImport } from "./model-import-step.ts";
 import { type DialogDoc } from "./dialog.ts";
 import { type HierarchyDeps } from "./lists/hierarchy.ts";
 import type { ColorNaming } from "./lists/layer-split.ts";
@@ -49,6 +50,10 @@ export interface ImageImportPort {
     paste(): void;
     /** 一次导入到了交给谁（只接一个；null = 不接，到了的那一头自己 close）。 */
     onImport(fn: ((imp: ImageImport) => void) | null): void;
+}
+/** 导入模型的口（模型进出工单第 4 刀，2026-12-29）：选文件、拖进来住 app 壳，读好了交给这里注册的那一个。换文档时的注销同上。 */
+export interface ModelImportPort {
+    onImport(fn: ((model: ModelImport) => void) | null): void;
 }
 export interface DocumentPort {
     state(): {
@@ -150,6 +155,8 @@ export interface InteractionKernelDeps {
     readonly menus?: OpenMenusPort;
     /** 导入图片（导入工单第一期第 3 刀）。不给 = 粘贴照旧说还没做。 */
     readonly imageImports?: ImageImportPort;
+    /** 导入模型（模型进出工单第 4 刀）。不给 = 没有。 */
+    readonly modelImports?: ModelImportPort;
     /** 导入的图生在这一层的原点、直接落定、马后炮里改（导入工单第一期第 5 刀）。不给 = 照第 3 刀开弹窗（测试用）。 */
     readonly imageLandsAtOrigin?: true;
     /** 给颜色起名（按颜色拆图层：新图层的名字 = 色名）；不给 = 名字写 #rrggbb。 */

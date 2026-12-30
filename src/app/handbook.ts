@@ -12,7 +12,7 @@ const HOST = new URL(SITE_URL).host;
 const ZH: readonly HandbookSection[] = [
   { id: "what", title: "这是什么", body: `CatsUp 是在浏览器里用的三维建模软件：从一个方块开始捏形状，再直接在模型上画颜色。键盘鼠标能用，iPad 配 Apple Pencil 也能用。
 
-现在是早期版本。模型存成自己的 \`.catsup\` 文件，还不能导入、导出 glb 和 OBJ。` },
+现在是早期版本。模型存成自己的 \`.catsup\` 文件，也能导入、导出 GLB、FBX、3MF 和 OBJ。` },
   { id: "view", title: "转视角", body: `- **鼠标**：按住中键拖 = 转，加 Shift = 平移，滚轮 = 缩放。按住右键拖也一样。
 - **触屏**：一根手指拖 = 转，两根手指拖 = 平移，捏合 = 缩放。手指只管看；选东西、改形状、画画要用笔或者鼠标。
 - **笔**：和鼠标左键一样，用的是手上的工具。换手指拖就是转视角。
@@ -31,6 +31,8 @@ const ZH: readonly HandbookSection[] = [
   { id: "files", title: "保存、打开、导出副本", body: `- **保存**：顶栏的软盘钮，或者 Ctrl+S。电脑上的 Chrome 和 Edge 第一次问存在哪里，以后写回同一个文件。别的浏览器是下载一份，iPad 上可以分享到「文件」里。
 - **打开**：☰「打开…」，或者把 \`.catsup\` 文件拖进来。从硬盘上打开的文件一开始是锁着的，防止误改；要存回原来的文件，先点顶栏的「接着改」。
 - **导出副本**：☰「导出…」→「一份副本」，随时另外留一份。
+- **给别的软件**：☰「导出…」里还有 GLB（网页、Blender）、FBX（Unity）、3MF（3D 打印，只有形状）、OBJ。导出的是形状和画上去的颜色，接着编辑请留着 \`.catsup\`。
+- **导入模型**：☰「导入模型…」，或者把文件拖进来。OBJ 要和它的 \`.mtl\`、贴图一起选。大小或者朝向不对，在右下角的小窗里改单位和朝上的轴。
 - **没存就关了**：下次打开会问要不要恢复。这一份是停手半分钟、或者切到后台时才留的，不能代替保存。` },
   { id: "gallery", title: "图库和网盘", body: `☰「图库…」可以登录 OneDrive（个人账号），或者在电脑上选一个文件夹。图库里的模型改过之后停半分钟会自己存。
 
@@ -47,7 +49,7 @@ itch 上的版本和下载的备用版没有网盘，要用网盘请到 [${HOST}
 const EN: readonly HandbookSection[] = [
   { id: "what", title: "What is this?", body: `CatsUp is a 3D modeling app that runs in your browser: start from a cube, push it into shape, then paint color straight onto the model. It works with a mouse and keyboard, and on an iPad with an Apple Pencil.
 
-This is an early version. Models are saved as \`.catsup\` files; importing and exporting glb or OBJ is not available yet.
+This is an early version. Models are saved as \`.catsup\` files; you can also import and export GLB, FBX, 3MF and OBJ.
 
 CatsUp follows your browser language. You can switch the manual language independently.` },
   { id: "view", title: "Moving the view", body: `- **Mouse**: drag with the middle button to orbit, add Shift to pan, and use the wheel to zoom. Dragging with the right button does the same.
@@ -68,6 +70,8 @@ Layers are on the Layers tab of the Outliner window, which you open from the top
   { id: "files", title: "Save, open, export a copy", body: `- **Save**: the floppy disk button in the top bar, or Ctrl+S. Chrome and Edge on a computer ask where to save the first time, then write back to the same file. Other browsers download a copy; on an iPad you can share it to Files.
 - **Open**: ☰ → Open, or drag a \`.catsup\` file into the window. A file opened from your disk starts out locked against accidental changes. To save back to it, first click Keep editing in the top bar.
 - **Export a copy**: ☰ → Export → Download a copy, at any time.
+- **For other apps**: ☰ → Export also offers GLB (web, Blender), FBX (Unity), 3MF (3D printing, shape only) and OBJ. These carry the shape and the painted color; keep the \`.catsup\` file for further editing.
+- **Import a model**: ☰ → Import model, or drag the file into the window. Select an OBJ together with its \`.mtl\` and textures. If the size or direction is wrong, change the unit or the up axis in the small panel at the bottom right.
 - **Closed without saving?** The next time you open CatsUp, it offers to restore your work. That copy is only taken after half a minute without changes, or when the page goes to the background, so it does not replace saving.` },
   { id: "gallery", title: "Gallery and cloud storage", body: `☰ → Gallery lets you sign in to OneDrive with a personal account, or pick a folder on your computer. Models in the gallery save themselves after half a minute without changes.
 

@@ -59,6 +59,7 @@ export interface InteractionParts {
     readonly windows?: InteractionKernelDeps["windows"];
     readonly pageMenu?: InteractionKernelDeps["pageMenu"];
     readonly imageImports?: InteractionKernelDeps["imageImports"];
+    readonly modelImports?: InteractionKernelDeps["modelImports"];
     /** 给颜色起名（按颜色拆图层）。不给 = 名字写 #rrggbb。 */
     readonly colorNaming?: InteractionKernelDeps["colorNaming"];
     /** 编辑辅助的「自动」在现在的画风里是哪一档（视图设置那两格写给人看）。 */

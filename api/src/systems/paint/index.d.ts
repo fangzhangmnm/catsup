@@ -7,7 +7,7 @@ export { FILL_COMMANDS } from "./fill.ts";
 export { FLOOD_FILL_COMMANDS } from "./flood-fill.ts";
 export { ADJUST_COMMANDS } from "./adjust.ts";
 export { SPLIT_COMMANDS, paintLayerColors, type PaintLayerColor } from "./split.ts";
-export { readyPaintImage } from "./image-pixels.ts";
+export { paintImageForOthers, readyPaintImage } from "./image-pixels.ts";
 export { openStrokeFeel, type StrokeFeel, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample, type KernelBrushPreset } from "./stroke-feel.ts";
 export { REMAP_COMMANDS, RESAMPLE_FILTERS, RESAMPLE_MOST_TEXELS } from "./remap.ts";
 export { pairLayers, type LayerPairing, type LayerPairingHow, type LayerPairingRow, type PairingLayer } from "./layer-pairing.ts";

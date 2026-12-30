@@ -11,14 +11,15 @@
 
 中文浏览器默认显示中文，其他语言默认显示英文。应用内可从 ☰ → 帮助 → 使用手册切换手册语言。部分高级设置仍显示中文。
 
-## 现状（v0.24.4 · 2026-12-29）
+## 现状（v0.24.5 · 2026-12-29）
 
 早期版本。
 
 - **自由建模**：选点、边、面，移动、旋转、缩放、挤出、插入、倒角、环切、刀，拖着的时候可以直接打数。
 - **绘制**：自动展 UV、建画布，在模型上画；有图层、画笔、橡皮。画画的内核来自 [WeebPaint](https://weebpaint.com/)。
 - **文件**：自己的 `.catsup` 格式。存在硬盘上，或者放进图库（OneDrive 里 CatsUp 自己的文件夹，或者电脑上的一个文件夹）。可以加密。
-- **还没有**：glb、OBJ 的导入导出，SketchUp 式的画线成面和推拉。
+- **和别的软件**：导入、导出 GLB、FBX、3MF（3D 打印）、OBJ，带形状和颜色贴图（3MF 只有形状）。
+- **还没有**：SketchUp 式的画线成面和推拉。
 
 代码从 `src/app/boot.ts` 启动，网页显示用 three.js（在 `src/vendor/three/`，不从外面的网址加载）。`src/app/main.ts` 和 `src/kernel/` 是老程序，不进编译，留着对照。
 
@@ -52,12 +53,13 @@ CatsUp is an early-stage 3D modeling app that runs in your browser. It works wit
 - **Stable**: https://catsup.weebpaint.com/
 - **Development** (follows `main`): https://catsup.weebpaint.com/dev/
 
-What works in v0.24.4
+What works in v0.24.5
 
 - **Freeform modeling**: select vertices, edges and faces; move, rotate, scale, extrude, inset, bevel, loop cut and knife, with exact numbers typed while you drag.
 - **Painting**: automatic UV unwrapping, then paint directly on the model with layers, a brush and an eraser. The painting engine comes from [WeebPaint](https://weebpaint.com/).
 - **Files**: CatsUp's own `.catsup` format, saved to disk or kept in a gallery (CatsUp's own folder in your OneDrive, or a folder on your computer). Files can be encrypted.
-- **Not there yet**: glb and OBJ import and export, and SketchUp-style drawing and push/pull.
+- **Other apps**: import and export GLB, FBX, 3MF (3D printing) and OBJ, with shape and color textures (3MF is shape only).
+- **Not there yet**: SketchUp-style drawing and push/pull.
 
 [Read the manual](https://catsup.weebpaint.com/manual/) · [Try CatsUp on itch.io](https://fangzhangmnm.itch.io/catsup) · [Download the offline copy](https://github.com/fangzhangmnm/catsup/releases/latest)
 

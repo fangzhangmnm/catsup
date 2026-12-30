@@ -47,4 +47,12 @@ export declare function openPaintImagePixels(doc: Src, warn: (msg: string) => vo
 /** 把一张图解开（异步）：解开好了这张图才能画（paint.stroke 对还收着的图说 imageNotReady）。已经解开 = 马上好。
  *  这样东西不在、不是一张画 = rejected。解开不是文档里的写，不进撤销。 */
 export declare function readyPaintImage(reader: AssetReader, image: Guid): Promise<void>;
+/** 交给别的程序用的一张图：整张画写成的 ORA（里面的 mergedimage.png = 合成好的一张，透明的地方已经填了颜色），多大，有没有洞（alpha 不到一半的 texel）。
+ *  不是一张画、这一版读不了它的颜色 = null；解不开、现在合成不了（没有显卡接口）= rejected。模型进出工单第 2 刀（2026-12-29，Claude Code）。 */
+export declare function paintImageForOthers(reader: AssetReader, image: Guid): Promise<{
+    readonly ora: Uint8Array;
+    readonly width: number;
+    readonly height: number;
+    readonly holes: boolean;
+} | null>;
 export {};
