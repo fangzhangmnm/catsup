@@ -48,12 +48,19 @@ export function arrivalPairs(r: AssetReader, from: Guid, dest: Guid | null): rea
     return { semantic: x.name, column: x.uv, source: x.image as Guid, target: !t ? null : t.uv !== x.uv ? "otherUvMap" : ((t.image as Guid | null) ?? null) };
   });
 }
+/** 给用户态先解开用：from 的 face 到了 dest，搬画要用到的每一张 image（源那边跟着走的，加上 dest 画着的）。每张一次。dest 照它现在的样子读。 */
+export function arrivalImages(r: AssetReader, from: Guid, dest: Guid): readonly Guid[] {
+  const pairs = arrivalPairs(r, from, dest);
+  if (!pairs.length && !(r.has(from) && r.has(dest) && geometryTypeName(r, from) === GEOMETRY && geometryTypeName(r, dest) === GEOMETRY)) return [];
+  const there = readImageMapping((r.find(dest, []) as Dict | undefined)?.[IMAGE_MAPPING]).filter((x) => x.image).map((x) => x.image as Guid);
+  return [...new Set([...pairs.filter((p) => p.target !== "otherUvMap").map((p) => p.source), ...there])];
+}
 /** 给用户态数 GUID：from 的 face 到了 dest，最多要新建几张 image（options.new_images 给这么多个就够；到来的 face 没有位置的那几张不建，多的不用）。 */
 export function arrivalNewImages(r: AssetReader, from: Guid, dest: Guid | null): number {
   return arrivalPairs(r, from, dest).filter((p) => p.target === null).length;
 }
 /** 给用户态「做之前问一句」：from 的画并进 dest 现成的 image 时，照名字配上了而混合模式、不透明度或者剪贴蒙版不一样的图层的名字（照 dest 那一层的设置并）。
- *  有一张没摊开 = 那一对不算（命令自己会说 imageNotReady）。 */
+ *  有一张没摊开 = 那一对不算，所以问之前先把 arrivalImages 解开（解不开的命令自己会说 imageNotReady）。 */
 export function arrivalLayerDifferences(r: AssetReader, from: Guid, dest: Guid): readonly string[] {
   const out: string[] = [];
   for (const p of arrivalPairs(r, from, dest)) {

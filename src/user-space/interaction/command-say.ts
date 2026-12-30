@@ -81,7 +81,7 @@ function sayRest(label: string, comments: readonly Said[], o: { readonly ran?: b
   if (coarser) return `${o.done ?? label}：${String(coarser.count)} 张面的画变粗了，丢了的细节撤销可以回来`;
   if (said.includes("noFacesWithUvs")) return `${label}：没有一张面铺了 UV，没有可缩放的`;
   if (said.includes("needImageGuids")) return `${label}：没做，画要跟着面过去、那一边要新建图，新图的 GUID 没给够`;
-  if (said.includes("imageNotReady")) return `${label}：没做，有一张图还没解开，画没法跟着面过去（等它解开再试）`;
+  if (said.includes("imageNotReady")) return `${label}：没做，要用的画还没解开`;
   const col = comments.find((c) => c.code === "columnMismatch") as (Said & { readonly table?: unknown; readonly column?: unknown }) | undefined;
   if (col) return `${label}：没做，两边的列 ${String(col.table)}.${String(col.column)} 声明不一样，不替人换算`;
   if (said.includes("geometryWentIntoChild")) return `${o.done ?? label}（这一层放不下这种几何，装进了新建的子物体）`;

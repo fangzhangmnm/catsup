@@ -51,7 +51,8 @@
 import { englishUI, uiText } from "../../controller/ui-language.ts";
 import type { ScreenPlacement } from "../../systems/pointer-frame/index.ts";
 import { MODIFIERS_PAGE } from "./object-sections/modifiers.ts";
-import type { Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { AssetDoc, Guid } from "../../document-model/asset-workpiece/index.ts";
+import { IMAGE_MAPPING, readImageMapping } from "../../systems/paint/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
 import type { ToolBase } from "../tools/base.ts";
 import { GESTURE_CANCEL, GESTURE_FINISH, GESTURE_SECONDARY, type PointerSample, type RawPointerSample, type SelectionWindowItem, type YesNoQuestion } from "../tools/tool.ts";
@@ -80,6 +81,8 @@ import type { ImageImport } from "../../image-import/index.ts";
 import { type ModelImport, modelImportStep } from "./model-import-step.ts";
 import { fmtLen } from "../../controller/units.ts";
 import { openDialogModule, type DialogDoc } from "./dialog.ts";
+import { openImageReadier } from "./ready-images.ts";
+import { assetLabel } from "./asset-name.ts";
 import { openFieldDrag, type FieldStepSaid } from "./field-drag.ts";
 import { openHierarchyList, type HierarchyDeps } from "./lists/hierarchy.ts";
 import { openResourcesList } from "./lists/resources.ts";
@@ -279,6 +282,13 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   /** 做不了：照样进提示行，另外记成「做不了」（display.refused；界面照它把提示行换成警告的样子、闪一下）。 */
   let refused: { n: number; text: string } | null = null, refusedN = 0;
   const refuse = (text: string): void => { say(text); refused = { n: ++refusedN, text }; };   // 先把底座到这一刻为止的变动取掉：之后底座再变才让位
+  /** 要用的画先解开（./ready-images.ts）。 */
+  const images = openImageReadier(doc.reader, (image, why) => { stale = true; if (why !== null) refuse(uiText(`图「${assetLabel(doc.reader, image)}」解不开（${why}）`, `Image “${assetLabel(doc.reader, image)}” cannot be loaded (${why})`)); });
+  /** 现在这一层的定义的画都解开：手势改的是这一层，等不了异步；这一层没有面、藏着时显示不会替它解。 */
+  const readyLayerImages = (): void => {
+    const asset = actions.layerAsset();
+    if (asset !== null) for (const m of readImageMapping((doc.reader.find(asset, []) as AssetDoc | undefined)?.[IMAGE_MAPPING])) if (m.image !== null) images.state(m.image as Guid);
+  };
   const modeNow = (): ModeId => wb.appState.get(MODE, scene) as ModeId;
   const labelOf = (mode: ModeId, t: string): string => RAIL_LABELS[mode]?.[t as ToolId] ?? toolFace(t).label;
   /** [ ]：手上的画笔 / 橡皮现在露着的那一格大小（普通的笔 = 屏幕像素，乘除 1.25；一格一格的笔 = texel，加减 1）。别的工具 = 说一句。 */
@@ -461,7 +471,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   /** 摄像机模块（施工单第 13 刀）：视角音位、没被认领的滚轮、右上角的拖柄经它转 / 平移 / 缩放。 */
   const camera = openCamera({ camAct: deps.camAct, get vp() { return deps.vp; } });
   const actions = openActions({ doc, scene, base, wb, snap: deps.snap, xray: deps.xray, softEdgesVisible: deps.softEdgesVisible, registered, camAct: deps.camAct, vp: deps.vp, cursorAt, refresh,
-    say, refuse, pickTool, menu, openDialog, ask: askYesNo, chromeHidden: () => chromeHidden, setChrome: (h) => { chromeHidden = h; stale = true; },
+    say, refuse, images, pickTool, menu, openDialog, ask: askYesNo, chromeHidden: () => chromeHidden, setChrome: (h) => { chromeHidden = h; stale = true; },
     offerLastStep: (step, edit) => { lastStep.offer(step, edit); stale = true; },
     repeatLast: (layer) => { const said = lastStep.repeat(layer); stale = true; return said; },
     typeIntoLastStep: () => { const ok = lastStep.typeInto(); if (ok) stale = true; return ok; } });
@@ -493,7 +503,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       runCreateCanvas: () => { const c = base.premise(PAINT_PEN)?.consent; if (!c) return; actions.item({ id: TOOL_GUARD_CONSENT, label: c.label, ...(c.calls ? { calls: () => c.calls!() } : {}), ...(c.dialog ? { dialog: () => c.dialog!() } : {}), ...(c.lastStepEdit ? { lastStepEdit: () => c.lastStepEdit!() } : {}), ...(c.afterDone ? { afterDone: () => c.afterDone!() } : {}) }); stale = true; },
       openDialog: (edit, afterDone) => { openDialog(edit, afterDone); stale = true; },
       ...(deps.colorNaming ? { colorNaming: deps.colorNaming } : {}),
-      unfolded: () => { stale = true; },
+      imageState: (image) => images.state(image),
       step: fieldStep, say, refuse })],
     [RESOURCES_LIST, openResourcesList({ doc, ask: askYesNo, step: fieldStep, say, refuse, carried: () => deps.document.carried(), toggle: (id) => deps.document.carriedToggle(id) })]]);
   let listPage: string = LIST_PAGES[0].id;
@@ -739,6 +749,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (shown.dialog) { const c = colorPanel.display(() => shownFields(shown).filter((x) => x.group === DIALOG_GROUP), () => []); return { ...shown, colorPanel: c?.field ? c : null }; }
     return { ...shown, colorPanel: colorPanel.display(() => shownFields(shown), () => { const t = shown.toolConfig; return t ? [...t.quick, ...t.bar, ...t.more] : []; }) };   // 取色面板最后算：它指着的是上面这几栏里露着的一格
   };
+  readyLayerImages();
   let display: InteractionDisplay = Object.freeze(compute());
   stale = false;
   const pull = (): void => {
@@ -751,6 +762,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       const cut = readActivePath(doc.reader, wb, scene).cut;
       if (cut && !pathCut) say("原来所在的部件不在了，回到外面一层");
       pathCut = cut;
+      if (!base.state.gesture) readyLayerImages();
     }
     if (f && (f.has("hint") || f.has("locks") || f.has("typing") || f.has("gesture"))) note = null;   // 底座又说话了 = 这里那句让位
     if (f?.has("selectionWindow")) popupFromBase();
@@ -1010,6 +1022,6 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     close() { if (!open) return; setPopup(null); fieldDrag.cancel(); if (dialog.now()) dialog.cancel();   // 弹窗开着就换文档 / 关页：像没做过
       lastStep.dismiss();   // 马后炮拿着的那一份（导入的原图）放掉
       deps.imageImports?.onImport(null); deps.modelImports?.onImport(null); deps.windows?.onColor(null); if (sampling) deps.windows?.sampling(false);
-      open = false; bc.close(); ac.close(); vc.close(); cc.close(); dc.close(); pc.close(); wnc?.close(); pmc?.close(); for (const l of lists.values()) l.close(); objectWindow.close(); cursors.clear(); },
+      open = false; images.close(); bc.close(); ac.close(); vc.close(); cc.close(); dc.close(); pc.close(); wnc?.close(); pmc?.close(); for (const l of lists.values()) l.close(); objectWindow.close(); cursors.clear(); },
   };
 }

@@ -33,11 +33,11 @@
 import { uiText } from "../../../controller/ui-language.ts";
 import type { AssetDoc, AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
-import { GROUP_BLEND_MODES, IMAGE_MAPPING, LAYER_BLEND_MODES, layerCount, layerPath, MAX_LAYERS, NEW_IMAGE_BACKGROUND, paintBackground, paintLayerColors, paintLayers, paintLayerState, paintReferenceLayer, paintLayerTree, paintUnreadableNodes, readImageMapping, readyPaintImage, type PaintLayer, type PaintLayerNode, type PaintUnreadableNode } from "../../../systems/paint/index.ts";
-import { Painting } from "../../../paint-blob/painting.ts";
+import { GROUP_BLEND_MODES, IMAGE_MAPPING, LAYER_BLEND_MODES, layerCount, layerPath, MAX_LAYERS, NEW_IMAGE_BACKGROUND, paintBackground, paintLayerColors, paintLayers, paintLayerState, paintReferenceLayer, paintLayerTree, paintUnreadableNodes, readImageMapping, type PaintLayer, type PaintLayerNode, type PaintUnreadableNode } from "../../../systems/paint/index.ts";
 import type { BoolOption, ColorOption, EnumOption, NumberOption, OptionValue } from "../../../controller/tool-options.ts";
 import { LIST_GROUP, type InteractionActionItem, type InteractionField, type ListMark, type ListRow } from "../ui-interface.ts";
 import { pointedLayer } from "../pointed-layer.ts";
+import type { ImageState } from "../ready-images.ts";
 import { NO_SCENE } from "../../tools/base.ts";
 import type { InteractionList } from "./list.ts";
 import { openHierarchyControl, type HierarchyNode, type HierarchyOpenRows, type HierarchySwitch } from "./hierarchy-control.ts";
@@ -66,8 +66,8 @@ export interface PaintLayersDeps {
   openDialog(edit: LastStepEdit, afterDone?: () => void): void;
   /** 给颜色起名（按颜色拆分）；不给 = 名字写 #rrggbb。 */
   readonly colorNaming?: ColorNaming;
-  /** 这一页叫解开的一张画解开好了（或者解不开）：要重排。 */
-  unfolded(): void;
+  /** 一张画解开了没有；还收着 = 叫它解开，有了结果交互内核重排（../ready-images.ts）。 */
+  imageState(image: Guid): ImageState;
   /** 跑一串调用 = 一步；交回跑没跑（被拒 = false）。 */
   step(calls: readonly ApiCall[], label: string, o?: { readonly done?: string }): boolean;
   say(text: string): void;
@@ -149,20 +149,8 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
   const splitChoices: SplitChoices = { count: 4, set: null };
   /** paint target 那一张的点着的图层（没有画 = null）。 */
   const pointedNow = (asset: Guid) => pointedLayer(reader, asset, d.target(), d.pointedGuid());
-  /** 这一页叫过解开的画（一份字节一次）；解不开的记着，不再试，直到这张图的字节换过。 */
-  const unfolding = new WeakSet<Painting>(), failed = new WeakSet<Painting>();
-  /** 一张画还收着 = 这一页自己叫它解开（以前只有显示问到才解开，显示没画它的时候这一页一直停在「还在解开」）。交回这一行后面写什么。 */
-  function unfoldNote(image: Guid): string {
-    const blob = reader.has(image) ? reader.blob(image) : undefined;
-    if (!(blob instanceof Painting)) return "（读不了这张画）";
-    if (failed.has(blob)) return "（解不开）";
-    if (blob.state !== "folded" && blob.state !== "unfolding") return "（读不了这张画）";
-    if (!unfolding.has(blob)) {
-      unfolding.add(blob);
-      readyPaintImage(reader, image).then(() => d.unfolded(), (e: unknown) => { failed.add(blob); d.refuse(`图「${image}」解不开（${e instanceof Error ? e.message : String(e)}）`); d.unfolded(); });
-    }
-    return "（正在解开）";
-  }
+  /** 图层还读不出来的一张画，这一行后面写什么。还收着 = 问状态的这一下就叫它解开了（../ready-images.ts）。 */
+  const unfoldNote = (image: Guid): string => { const s = d.imageState(image); return s === "unfolding" ? "（正在解开）" : s === "failed" ? "（解不开）" : "（读不了这张画）"; };
   /** 「创建画布…」那一颗（画笔的前提给了 consent 才有）。 */
   const createCommand = (): InteractionActionItem[] => {
     const c = d.canvas()?.consent;

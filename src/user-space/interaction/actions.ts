@@ -31,6 +31,8 @@ import type { OrbitCamera, Viewport } from "../../view/camera.ts";
 import { DOM_LABEL, SIMILAR_MENU, similarCall } from "../tools/select-extra.ts";
 import { HIERARCHY_KEYS } from "../tools/hierarchy-items.ts";
 import { sayAfterCommands, type Said } from "./command-say.ts";
+import { imagesNotReady, type ImageReadier } from "./ready-images.ts";
+import { assetLabel } from "./asset-name.ts";
 
 /** 文档上用到的口（document 只由 app 壳装配，这里不 import 它；照 base.ts 的 ToolDoc 写成结构类型）。 */
 export type InteractionDoc = ToolDoc & Parameters<typeof placementsOf>[0] & {
@@ -65,6 +67,8 @@ export interface ActionDeps {
   readonly pickTool: (id: string) => void;
   /** 弹一个小菜单。 */
   readonly menu: (rows: readonly MenuRow[]) => void;
+  /** 要用的画先解开（./ready-images.ts；交互内核开的那一个）。 */
+  readonly images: Pick<ImageReadier, "wait" | "whyFailed">;
   /** 开一扇弹窗（绘制工单第 20 刀）：照这一份先填参数；afterDone = 确定并且落定了一步之后叫。开不了 = 那一头自己在提示行说为什么。 */
   readonly openDialog: (edit: LastStepEdit, afterDone?: () => void) => void;
   /** 做之前问一句 yes / no（绘制工单第 66 刀）：答应了 = 叫 run。 */
@@ -110,7 +114,7 @@ export interface Actions {
 }
 
 /** 一项即时命令里这个文件读的几样（SelectionWindowItem、ToolPageItem 都是）。 */
-export interface ImmediateItem { readonly id: string; readonly label: string; readonly stepLabel?: string; calls?(): readonly ApiCall[]; lastStepEdit?(): LastStepEdit | null; dialog?(): LastStepEdit | null; afterDone?(): void }
+export interface ImmediateItem { readonly id: string; readonly label: string; readonly stepLabel?: string; images?(): readonly Guid[]; calls?(): readonly ApiCall[]; lastStepEdit?(): LastStepEdit | null; dialog?(): LastStepEdit | null; afterDone?(): void }
 export function openActions(d: ActionDeps): Actions {
   const { doc, scene, base, wb, snap } = d;
   // 进门处查一次场景（「现在在哪一层」第二刀，2026-12-14）：run 开头场景读不出来 = 除了撤销、重做什么都不做，提示行说底座那一句（NO_SCENE）。
@@ -125,13 +129,30 @@ export function openActions(d: ActionDeps): Actions {
   const world = () => snap.world(sceneNow().root, layerPath());
   /** 这一层（路径 = active_path）锁着没有（不能改）。 */
   const lockedAt = (path: readonly string[]): boolean => { const w = world(), k = w.find(path); return k >= 0 && w.locked(k); };
+  /** 要用的画里有还没解开的 = 说一句、解开之后叫 run，交回 true；都不用等 = false。等的时候文档走了一步、换了一层、起了手势 = 不跑（run 照的是按下那一刻的选区），说一句。 */
+  const imagesFirst = (images: readonly Guid[], label: string, run: () => void): boolean => {
+    const top = doc.topHistoryStep(), at = layerPath();
+    if (!d.images.wait(images, () => {
+      if (base.state.gesture || doc.topHistoryStep() !== top || !sceneReadable() || !same(layerPath(), at)) { d.refuse(uiText(`${label}：没做，等画解开的时候又做了别的，再做一次就行`, `${label}: something else changed while the painting was loading. Try again`)); return; }
+      run();
+    })) return false;
+    d.say(uiText(`${label}：正在解开要用的画…`, `${label}: loading the painting…`));
+    return true;
+  };
   /** 一步：跑、照命令说的话说一句。被拒 = 什么都不变、说 refused。 */
   /** 交回跑没跑（被拒 = false；命令自己说做不了的那一句不算被拒，叫的人照文档现在的样子再看）。 */
-  const step = (calls: readonly ApiCall[], label: string, o: { readonly done?: string; readonly unchanged?: string; readonly refused?: string; /** 命令要先问人、人答应了、真做了之后叫（这时 step 已经交回 false 了）。 */ readonly afterAsked?: () => void } = {}, edit?: () => LastStepEdit | null): boolean => {
+  const step = (calls: readonly ApiCall[], label: string, o: { readonly done?: string; readonly unchanged?: string; readonly refused?: string; /** 命令要先问人、人答应了，或者等画解开了再跑，真做了之后叫（这时 step 已经交回 false 了）。 */ readonly afterAsked?: () => void } = {}, edit?: () => LastStepEdit | null): boolean => {
     const before = doc.topHistoryStep();
     try { if (calls.length) doc.runGesture(calls, { label }); }
     catch (err) { d.refuse(o.refused ?? `${label}：做不成`); console.warn(`${label} refused:`, err); return false; }
     const after = doc.topHistoryStep(), comments = calls.length ? doc.lastComments() : [];
+    // 命令说有画还没解开、没做 = 解开之后同一串再跑一次；解不开 = 说是哪一张、为什么（2026-12-30）
+    const folded = after === before ? imagesNotReady(comments) : [];
+    if (folded.length) {
+      if (imagesFirst(folded.map((x) => x.image), label, () => { if (step(calls, label, o, edit)) o.afterAsked?.(); })) return false;
+      const bad = folded.find((x) => d.images.whyFailed(x.image) !== null);
+      if (bad) { const of = doc.reader.has(bad.asset) ? assetLabel(doc.reader, bad.asset) : "", why = d.images.whyFailed(bad.image); d.refuse(uiText(`${label}：没做，「${of}」的画解不开（${why}）`, `${label}: the painting of “${of}” cannot be loaded (${why})`)); return false; }
+    }
     // 命令说太大了、要做得明说 = 问一句；答应了带着「照做」重来（consent-question.ts）
     const q = after === before ? consentQuestion(label, comments) : null;
     if (q) { d.ask(q, () => { if (step(consented(calls), label, o, edit && (() => { const e = edit(); return e && consentedEdit(e); }))) o.afterAsked?.(); }); return false; }
@@ -257,6 +278,7 @@ export function openActions(d: ActionDeps): Actions {
     return true;
   }
   function item(it: ImmediateItem): void {
+    if (it.images && imagesFirst(it.images(), it.stepLabel ?? it.label, () => item(it))) return;
     if (fillFirst(it)) return;
     let calls: readonly ApiCall[];
     try { calls = it.calls ? it.calls() : []; } catch (err) { d.say(`${it.stepLabel ?? it.label}：做不成`); console.warn(`item ${it.id} refused:`, err); return; }
@@ -284,6 +306,7 @@ export function openActions(d: ActionDeps): Actions {
     if (!it) { d.refuse(`${(HIERARCHY_KEYS as Record<string, string>)[action] ?? action}：现在用不了`); return; }   // 手势里
     if (it.disabled) { d.refuse(it.hint ?? `${it.label}：没做`); return; }
     if (lockedAt(layerPath())) { d.refuse(`${it.label}：没做，这一层锁着，不能改`); return; }
+    if (it.images && imagesFirst(it.images(), it.label, () => hierarchyKey(action))) return;
     if (fillFirst(it)) return;
     let calls: readonly ApiCall[];
     try { calls = it.calls ? it.calls() : []; } catch (err) { d.refuse(`${it.label}：做不成`); console.warn(`${it.label} refused:`, err); return; }

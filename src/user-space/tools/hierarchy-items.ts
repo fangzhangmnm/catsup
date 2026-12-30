@@ -28,7 +28,7 @@ import { makeUniqueCall } from "../../systems/parts/index.ts";   // 做成唯一
 import { subdivisionQuestion } from "./subdivision-question.ts";
 import { partsCloud } from "./parts-cloud.ts";
 import { PAINT_LAYERS_VALUES, autoWeldLastStepEdit, type PaintLayersHow } from "./auto-weld.ts";
-import { arrivalLayerDifferences, arrivalNewImages } from "../../systems/paint/index.ts";   // 绘制工单第 30 刀：画跟着 face 走要的 GUID 的个数、做之前问一句用的读法
+import { arrivalImages, arrivalLayerDifferences, arrivalNewImages } from "../../systems/paint/index.ts";   // 绘制工单第 30 刀：画跟着 face 走要的 GUID 的个数、做之前问一句用的读法
 import { MODIFIERS, MODIFIER_REGISTRY, modifierOutputRows, readModifiers, type ModifierSlot } from "../../systems/modifiers/index.ts";   // 修改器工单第 2 刀：最小的入口（加对称、拿掉修改器）
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
 import { MIRROR_CLEAR, MODIFIER_FACES, MIRROR_KEEP, SHADING_CHOICES, addModifierCalls } from "../../controller/modifier-options.ts";
@@ -213,16 +213,18 @@ function separateArrival(ctx: ToolCtx, owner: Guid): Json | undefined {
 }
 /** 炸开、合并进这个：每一份的几何抄进 dest 那个定义（pairs = 从哪个定义到哪个定义）。交回 arrival_options 里画的那一份要的 GUID 的个数（上限），
  *  和并进现成的 image 时配上了而设置不一样的图层的名字（做之前问一句用；没有两边都画过的 = 空，painted = 有没有一对两边都画过）。 */
-function paintArrival(ctx: ToolCtx, pairs: readonly { readonly from: Guid; readonly dest: Guid }[]): { readonly images: number; readonly differing: readonly string[]; readonly painted: boolean } {
+function paintArrival(ctx: ToolCtx, pairs: readonly { readonly from: Guid; readonly dest: Guid }[]): { readonly images: number; readonly differing: readonly string[]; readonly painted: boolean; /** 要用到的每一张画：先解开（项的 images）。 */ readonly uses: readonly Guid[] } {
   let images = 0, painted = false;
+  const uses = new Set<Guid>();
   const differing: string[] = [];
   for (const p of pairs) {
+    for (const g of arrivalImages(ctx.reader, p.from, p.dest)) uses.add(g);
     const all = arrivalNewImages(ctx.reader, p.from, null);
     images += all;   // 上限：dest 放不下几何时装进新建的子物体，那里每个语义都要新建
     if (all > arrivalNewImages(ctx.reader, p.from, p.dest)) painted = true;
     for (const n of arrivalLayerDifferences(ctx.reader, p.from, p.dest)) if (!differing.includes(n)) differing.push(n);
   }
-  return { images, differing, painted };
+  return { images, differing, painted, uses: [...uses] };
 }
 const paintOptions = (images: readonly string[], layers: PaintLayersHow): { readonly arrival_options?: Json } =>
   images.length ? { arrival_options: { paint: { new_images: [...images], ...(layers === "all_new" ? { layers } : {}) } } } : layers === "all_new" ? { arrival_options: { paint: { layers } } } : {};
@@ -326,7 +328,7 @@ function explodeItem(ctx: ToolCtx, scene: Guid, owner: Guid): SelectionWindowIte
   let ran: { args: ApiCommandMap["selection.explode"]; images: string[]; painted: boolean } | null = null;
   const callsOf = (r: NonNullable<typeof ran>, weld: number | null, layers: PaintLayersHow): readonly ApiCall[] => [{ name: "selection.explode", args: { ...r.args, ...(weld !== null ? { weld } : {}), ...paintOptions(r.images, layers) } }];
   /** 现读选区、铸 GUID；交回这一次要用的那一份和「配上了而设置不一样的图层」。没东西可炸 = null。 */
-  const prepare = (): { r: NonNullable<typeof ran>; differing: readonly string[] } | null => {
+  const prepare = (): { r: NonNullable<typeof ran>; differing: readonly string[]; uses: readonly Guid[] } | null => {
     const parts = selectionAt(ctx.reader, scene, lp)?.parts ?? [], L = partsOf(ctx.reader, owner);
     if (!parts.length || L === "unreadable") return null;
     let out = 0;
@@ -339,9 +341,9 @@ function explodeItem(ctx: ToolCtx, scene: Guid, owner: Guid): SelectionWindowIte
     }
     const ids = (n: number): string[] => Array.from({ length: n }, () => crypto.randomUUID());
     const paint = paintArrival(ctx, pairs);
-    return { r: { args: { scene, active_path: lp, new_parts: ids(out), new_child_assets: ids(parts.length), new_child_parts: ids(parts.length) }, images: ids(paint.images), painted: paint.painted }, differing: paint.differing };
+    return { r: { args: { scene, active_path: lp, new_parts: ids(out), new_child_assets: ids(parts.length), new_child_parts: ids(parts.length) }, images: ids(paint.images), painted: paint.painted }, differing: paint.differing, uses: paint.uses };
   };
-  return { id: "explode", label: uiText("炸开", "Explode"), ...(KEY.explode ? { hint: KEY.explode } : {}), calls: () => {
+  return { id: "explode", label: uiText("炸开", "Explode"), ...(KEY.explode ? { hint: KEY.explode } : {}), images: () => prepare()?.uses ?? [], calls: () => {
     const p = prepare();
     if (!p) return [];
     ran = p.r;
@@ -366,7 +368,7 @@ function mergeIntoItem(ctx: ToolCtx, scene: Guid, owner: Guid, into: string): Se
   let ran: { args: ApiCommandMap["part.join"]; images: string[]; painted: boolean } | null = null;
   const callsOf = (r: NonNullable<typeof ran>, weld: number | null, layers: PaintLayersHow): readonly ApiCall[] =>
     [{ name: "part.join", args: { ...r.args, ...(weld !== null ? { weld } : {}), ...paintOptions(r.images, layers) } }, ...replacePartsCalls(ctx.reader, scene, lp, [into], into)];
-  const prepare = (): { r: NonNullable<typeof ran>; differing: readonly string[] } | null => {
+  const prepare = (): { r: NonNullable<typeof ran>; differing: readonly string[]; uses: readonly Guid[] } | null => {
     const rest = (selectionAt(ctx.reader, scene, lp)?.parts ?? []).filter((g) => g !== into), L = partsOf(ctx.reader, owner);
     if (!rest.length || L === "unreadable") return null;
     const stay = L.find((x) => x.guid === into);
@@ -381,9 +383,9 @@ function mergeIntoItem(ctx: ToolCtx, scene: Guid, owner: Guid, into: string): Se
     }
     const ids = (n: number): string[] => Array.from({ length: n }, () => crypto.randomUUID());
     const paint = paintArrival(ctx, pairs);
-    return { r: { args: { owner, into, parts: rest, new_parts: ids(out), new_child_assets: ids(rest.length), new_child_parts: ids(rest.length) }, images: ids(paint.images), painted: paint.painted }, differing: paint.differing };
+    return { r: { args: { owner, into, parts: rest, new_parts: ids(out), new_child_assets: ids(rest.length), new_child_parts: ids(rest.length) }, images: ids(paint.images), painted: paint.painted }, differing: paint.differing, uses: paint.uses };
   };
-  return { id: "mergeInto", label: uiText("合并进这个", "Merge into this"), ...(KEY.mergeInto ? { hint: KEY.mergeInto } : {}), calls: () => {
+  return { id: "mergeInto", label: uiText("合并进这个", "Merge into this"), ...(KEY.mergeInto ? { hint: KEY.mergeInto } : {}), images: () => prepare()?.uses ?? [], calls: () => {
     const p = prepare();
     if (!p) return [];
     ran = p.r;
