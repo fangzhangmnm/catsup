@@ -75,8 +75,10 @@ export interface MeshGlue {
    *  get = 现在指着谁，没有 = null。set = 指过去（null = 清空）；表和那一行在建定义时就有，没有的这里补建；指着的行得是选中的（mesh 的规矩在这条命令之后查）。
    *  settle = 命令收尾（commands.ts 的 def 每条命令跑完叫一次，命令里不各写一遍）：指着的行这一条命令里没了、或者不再是选中的 → 清空。 */
   readonly active: { get(): ActiveSelection | null; set(to: ActiveSelection | null): void; settle(): void };
-  /** 开引擎时递的夹住的面；free = 这一段里挪点不夹（命令收尾时把整块新几何翻到留的那一侧用：翻过去要穿过面）。 */
-  readonly clip: { readonly planes: readonly ClipPlane[]; free<T>(fn: () => T): T };
+  /** 开引擎时递的夹住的面；free = 这一段里挪点不夹（命令收尾时把整块新几何翻到留的那一侧用：翻过去要穿过面）。
+   *  place = 刚建出来的点第一次落位（copyRowsAcross 建的行先是默认值，也就是原点）：不是挪动，不夹；落在不留的那一侧归命令收尾（../ops/keep-side.ts）。
+   *    size = 算这批位置时经手的数有多大（米；0 = 位置是照抄的、没算过）：坐标面那个坐标剩下的不到它的 ARRIVED 那么多 = 换算的舍入误差，写成恰好是 0。2026-12-30 */
+  readonly clip: { readonly planes: readonly ClipPlane[]; free<T>(fn: () => T): T; place(rows: readonly number[], meters: ArrayLike<number>, size: number): void };
   /** 这条命令的账：新长了哪些（这一条命令里新生、现在还活着的行）、算法记下的抱怨。 */
   /** 命令做完那一下叫一次（commands.ts 的 def 叫，命令里不各写一遍）：开引擎时递了 correctFaceAttributes = 被挪过的 point 上的 corner 照位置重新取值（./edit-mesh-core.ts 的 finish）；没递 = 什么都不做。 */
   readonly faceAttributes: { correct(): void };
@@ -447,7 +449,7 @@ export function meshViewOf(r: AssetReader, g: Guid): MeshView | null {
  *    · 挪完到了面的另一侧的点停在面上（那个坐标写成 0）；
  *    · 挪完落在面上、只差这一下挪动自己的舍入误差的点（那个坐标剩下的不到挪之前的十亿分之一：吸附到面上的点、边时，世界和这一层的坐标来回换算留下的 1e-17 这种数）写成恰好是 0。
  *      这一条是比例，不是距离：从一米外挪到离面一微米的点照样不算在面上；它只认「这一下是照着面上去的」。
- *  在不在面上 = 恰好是 0，没有容差。新加的点（addPoints）不管；拷贝出来的点落在原来的位置上，之后再挪就照上面两条。
+ *  在不在面上 = 恰好是 0，没有容差。新加的点（addPoints）、抄进来的点第一次落位（MeshGlue 的 clip.place）不管；拷贝出来的点落在原来的位置上，之后再挪就照上面两条。
  *  这几个面从哪来引擎不知道（总接线递给登记命令的那一层）。 */
 export interface ClipPlane {
   readonly axis: 0 | 1 | 2;
@@ -539,7 +541,12 @@ export function openEditMesh(S: MeshTables, g: Guid, clip: readonly ClipPlane[] 
     active: { get: () => activeSelectionOf(w, g), set: setActive, settle: settleActive },
     book: { born: (d) => { const tb = t(d), out: number[] = []; if (tb) for (let x = startEnd[d]; x < tb.end; x++) if (tb.alive(x)) out.push(x); return out; }, comments, clipped: () => clipped.n, joined: joinedFaces },
     faceAttributes: { correct: finish },
-    clip: { planes: clip, free<T>(fn: () => T): T { const was = clipped.off; clipped.off = true; try { return fn(); } finally { clipped.off = was; } } },
+    clip: { planes: clip, free<T>(fn: () => T): T { const was = clipped.off; clipped.off = true; try { return fn(); } finally { clipped.off = was; } },
+      place(rows, meters, size) {
+        const to = Float64Array.from(meters);
+        for (const { axis } of clip) for (let i = 0; i < rows.length; i++) if (Math.abs(to[3 * i + axis]) <= ARRIVED * size) to[3 * i + axis] = 0;
+        glue.clip.free(() => mesh.movePoints(rows, to));
+      } },
   };
   return { kind: "ok", mesh, glue };
 }
@@ -550,7 +557,7 @@ export function openEditMesh(S: MeshTables, g: Guid, clip: readonly ClipPlane[] 
 //   · 行号列（type = index）：指着点 / 边 / 面 / 角的，照「老行 → 新行」改；指着没有一起抄过去的行、指着别的东西的 = −1。真相六列里五列都是行号列，走的是同一条。
 //   · 别的列照数抄。源有、目标没有的列：目标加上这一列，声明照抄（连继承规则和带着的键），目标原来的行是默认值。目标有、源没有的列：新行是默认值。
 //   · 同一张表上同名、声明对不上（种类、宽度、存法、指着谁、单位、枚举的名字）= 一格不写，交回是哪一列（不替人换算）。
-//   · 点的位置这里不写（新行先是默认值）：位置有单位、还要乘两层之间的矩阵，由叫的人经目标那一份的接口 movePoints 写（米）。
+//   · 点的位置这里不写（新行先是默认值）：位置有单位、还要乘两层之间的矩阵，由叫的人经目标那一份的 clip.place 写（米）。
 //   · 选区、Active Selection 不在这里管（select 列照数抄过去，叫的人接着改）。
 // 源和目标是同一个定义也行（同一个定义摆了两份，从一份抄到另一份）：先全读、再写。
 const sameColumn = (a: ColumnSpec, b: ColumnSpec, unit: boolean): boolean =>

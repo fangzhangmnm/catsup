@@ -861,6 +861,8 @@ const runDuplicateInto = (S: MeshTables, a: DuplicateArgs, dest: Guid, C: string
   }
   const take = duplicateClosure(src.mesh, input), at = new Float64Array(3 * take.points.length);
   src.mesh.pointsAt(take.points, at);
+  let size = 0;   // 换算经手的数有多大（米）：clip.place 照它认舍入误差；没给 route = 照抄，没有误差
+  if (a.route !== undefined) { for (const x of at) size = Math.max(size, Math.abs(x)); size = size * Math.max(...[0, 1, 2].map((r) => Math.abs(M[4 * r]) + Math.abs(M[4 * r + 1]) + Math.abs(M[4 * r + 2]))) + Math.max(Math.abs(M[3]), Math.abs(M[7]), Math.abs(M[11])); }
   for (let i = 0; i < take.points.length; i++) {
     const x = at[3 * i], y = at[3 * i + 1], z = at[3 * i + 2];
     for (let r = 0; r < 3; r++) at[3 * i + r] = M[4 * r] * x + M[4 * r + 1] * y + M[4 * r + 2] * z + M[4 * r + 3];
@@ -869,7 +871,7 @@ const runDuplicateInto = (S: MeshTables, a: DuplicateArgs, dest: Guid, C: string
   const r = copyRowsAcross(S, g, dest, take);
   if (r.kind !== "ok") cancel(C, "columnMismatch", { table: r.table, column: r.column }, `${r.table}.${r.column} is declared differently in ${g} and in ${dest}; values are not converted`);
   atomic(C, () => {
-    dst.mesh.movePoints(r.points, at);
+    dst.glue.clip.place(r.points, at, size);   // 第一次落位，不是挪动：dest 开着镜像时不照「原来在面上的留在面上」夹（2026-12-30：以前夹了，合并进来的点全被压到镜像面上）
     for (const d of ["point", "edge", "face"] as const) {
       if (was[d].length) dst.glue.columns.write(d, MESH_COLUMNS.selected, was[d], was[d].map(() => 0));
       const on = d === "point" ? r.points : d === "edge" ? r.edges : r.faces;
@@ -1704,7 +1706,7 @@ function runFreeform(c: FreeformCommandSpec<string, Params>, clip: ClipSource | 
   return done;
 }
 
-/** 自由建模的命令在 API 里的登记：模块 mesh，系统层（元婴返工工单第 6 刀之前是 adapter：程序登记在元婴里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）；1.8.0 = 加了 mesh.bisect（2026-12-08）；1.9.0 = 加了 mesh.shrinkFatten（2026-12-08）；1.10.0 = 加了 mesh.replaceAll 和声明里的 replaceAll（修改器工单第 5 刀，2026-12-08）；1.10.1 = 签名没变、意思变了（2026-12-09，修改器收尾）：新造的几何落到夹住的面不留的那一侧 = 翻过来 / 切开（ops/keep-side.ts），mesh.addPrimitive 左手的坐标架把面翻回朝外，mesh.extrudeFaces 在夹住的面上不长夹层面；1.10.2 = 同样只是意思变了（2026-12-09）：mesh.insetFaces 区域的那一种在夹住的面上的开口边不插、各自的那一种内圈不夹，都不再长躺在坐标面里的夹层面。 ；2.1.0 = mesh.set_edge_marks 的 mark 拿掉 soft、加 auxiliary，标 sharp / smooth 不再写 soft（平滑工单第 1 刀，2026-12-14；user：「不用bump major」）；2.1.2 = 签名没变（元婴返工工单第 6 刀，2026-12-18）：搬成系统层的命令，命令里说做不了（CommandCanceled）时写过的也退回、说那一句（以前写过了 = 抛） 2.1.3 = 改了 face 之后照声明告诉挂着东西的各家（ApiModule.facesChanged）；桥接、放样出来的面没有 uv，不照旁边的面外推（2026-12-28 Claude Code）。 */
+/** 自由建模的命令在 API 里的登记：模块 mesh，系统层（元婴返工工单第 6 刀之前是 adapter：程序登记在元婴里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）；1.8.0 = 加了 mesh.bisect（2026-12-08）；1.9.0 = 加了 mesh.shrinkFatten（2026-12-08）；1.10.0 = 加了 mesh.replaceAll 和声明里的 replaceAll（修改器工单第 5 刀，2026-12-08）；1.10.1 = 签名没变、意思变了（2026-12-09，修改器收尾）：新造的几何落到夹住的面不留的那一侧 = 翻过来 / 切开（ops/keep-side.ts），mesh.addPrimitive 左手的坐标架把面翻回朝外，mesh.extrudeFaces 在夹住的面上不长夹层面；1.10.2 = 同样只是意思变了（2026-12-09）：mesh.insetFaces 区域的那一种在夹住的面上的开口边不插、各自的那一种内圈不夹，都不再长躺在坐标面里的夹层面。 ；2.1.0 = mesh.set_edge_marks 的 mark 拿掉 soft、加 auxiliary，标 sharp / smooth 不再写 soft（平滑工单第 1 刀，2026-12-14；user：「不用bump major」）；2.1.2 = 签名没变（元婴返工工单第 6 刀，2026-12-18）：搬成系统层的命令，命令里说做不了（CommandCanceled）时写过的也退回、说那一句（以前写过了 = 抛） 2.1.3 = 改了 face 之后照声明告诉挂着东西的各家（ApiModule.facesChanged）；桥接、放样出来的面没有 uv，不照旁边的面外推（2026-12-28 Claude Code）。2.1.4 = 抄进开着镜像的定义（duplicate、duplicate_all、separate 带 dest）时点照原位落，不再被压到镜像面上（2026-12-30 Claude Code）。 */
 /** 这一家管 mesh 这种几何类型；统筹的系统（selection-broadcasting、部件引擎）要它做的几件事各叫哪条命令（部件引擎工单第 8 刀；user 2026-12-05 批：声明放 API 的登记）。
  *  图元不能藏（没有 hideElements）。 */
 const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", separateElements: "mesh.separate", deleteElements: "mesh.delete_elements", weldElements: "mesh.merge", transformAll: "mesh.transform_all", duplicateAll: "mesh.duplicate_all", replaceAll: "mesh.replace_all" }) })]);
@@ -1712,7 +1714,7 @@ type FreeformName = CommandNamesOf<typeof FREEFORM_COMMANDS>;
 /** 这一家的 API 模块：clip = 「这样东西挪点时夹在哪几个坐标面上」从哪来（总接线递修改器系统的 modifierClipPlanes；没递 = 哪里都不夹）。 */
 export function freeformApiModule(clip: ClipSource | null = null): ApiModule<FreeformName> {
   return Object.freeze({
-    prefix: "mesh", version: version(2, 1, 3), layer: "system" as const, geometry: GEOMETRY,
+    prefix: "mesh", version: version(2, 1, 4), layer: "system" as const, geometry: GEOMETRY,
     commands: Object.freeze(FREEFORM_COMMANDS.map((c): ApiCommandSpec<FreeformName> => Object.freeze({ name: c.name, doc: c.doc, params: c.params, run: (ctx: CommandContext, a: Args, comment: (x: CommandComment) => void) => runFreeform(c, clip, ctx, a, comment) }))),
   });
 }

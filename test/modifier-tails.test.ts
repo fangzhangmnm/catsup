@@ -168,6 +168,52 @@ describe("修改器收尾：重切", () => {
   });
 });
 
+// 2026-12-30 Claude Code：起因 = 猪龟的两条眉毛合并进身体（两边都带 X 镜像）之后没了。抄进来的点先建在原点再落位，落位被当成挪动夹住，X 全成了 0。
+describe("修改器收尾：带镜像的物体合并进带镜像的物体", () => {
+  const id = (n: number) => `00000000-0000-4000-8000-0000000001${n.toString(16).padStart(2, "0")}`, A = id(1), B = id(2), PA = id(3), PB = id(4);
+  type Place = { position?: [number, number, number]; rotation?: { axis: [number, number, number]; angle: number } };
+  /** B（方块贴着镜像面，y 在 3）里合并进 A（方块的中心、轴和摆放由叫的给）；两边都带 X 镜像。交回 A 抄过去的那几个点和 B 的面数。 */
+  function joined(o: V3, keep: "positive" | "negative", placeA?: Place, placeB?: Place) {
+    const f = fresh(), { api, doc } = f;
+    for (const [g, part, mod, k, at, place] of [[B, PB, id(5), "positive", [1, 3, 0], placeB], [A, PA, id(6), keep, o, placeA]] as const) {
+      api.runGesture([{ name: "part.add_child", args: { owner: G, geometry_type: "mesh", new_asset: g, new_part: part, ...(place ? { placement: place } : {}) } }]);
+      api.runGesture(addModifierCalls(g, "mirror", mod, { axis: "x" }, k));
+      api.runGesture([{ name: "mesh.add_primitive", args: { asset: g, kind: "box", frame: { o: at, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 2, 2] } }]);
+    }
+    const old = doc.reader.table(B, "point")!.end;
+    api.runGesture([{ name: "part.join", args: { owner: G, into: PB, parts: [PA], new_parts: [] } }]);
+    const t = doc.reader.table(B, "point")!, c = t.column("position"), points: V3[] = [];
+    for (let r = old; r < t.end; r++) if (t.alive(r)) points.push([c[3 * r] / 1e6, c[3 * r + 1] / 1e6, c[3 * r + 2] / 1e6]);
+    const ft = doc.reader.table(B, "face")!;
+    let faces = 0;
+    for (let r = 0; r < ft.end; r++) if (ft.alive(r)) faces++;
+    return { points, faces, said: api.lastComments().map((x) => x.code) };
+  }
+  it("离开镜像面的点原样过去，一个都不夹", () => {
+    const r = joined([5, 0, 0], "positive");
+    eq(r.points.length, 8, "八个点");
+    assert(r.points.every((p) => Math.abs(Math.abs(p[0] - 5) - 1) < 1e-12), `x 还是 4 和 6：${r.points.map((p) => p[0]).join()}`);
+    assert(!r.said.includes("pointsClipped"), "没有说夹住了");
+    eq(r.faces, 12, "两个方块的面都在");
+  });
+  it("存着负的那一半的合并进存着正的那一半：翻过来", () => {
+    const r = joined([-5, 0, 0], "negative");
+    assert(r.points.length === 8 && r.points.every((p) => p[0] >= 4 - 1e-12), `翻到正的一侧：${r.points.map((p) => p[0]).join()}`);
+    assert(r.said.includes("bornKeptSide"), "说了一句");
+  });
+  it("两边摆放不一样、镜像面重合：中线上的点恰好是 0，躺在面上的那张面还在", () => {
+    // 同一个旋转，A 的原点沿镜像面挪开 (0, 0.1, 0.2) 和 (0, −3.3, 0.7)：换算之后中线上的点差在 1e-17 上下，正负都有
+    const axis: [number, number, number] = [0.3, 0.5, 1], angle = 37, n = Math.hypot(...axis), [x, y, z] = axis.map((v) => v / n), k = angle * Math.PI / 180, co = Math.cos(k), si = Math.sin(k), t = 1 - co;
+    const R = [[t * x * x + co, t * x * y - si * z, t * x * z + si * y], [t * x * y + si * z, t * y * y + co, t * y * z - si * x], [t * x * z - si * y, t * y * z + si * x, t * z * z + co]];
+    for (const base of [[3.1, 1, 2], [1000.3, 1, 2]] as const) for (const off of [[0, 0.1, 0.2], [0, -3.3, 0.7]]) {
+      const at = [0, 1, 2].map((i) => base[i] + R[i][0] * off[0] + R[i][1] * off[1] + R[i][2] * off[2]) as [number, number, number];
+      const r = joined([1, 0, 0], "positive", { position: at, rotation: { axis, angle } }, { position: [...base], rotation: { axis, angle } });
+      eq(r.points.filter((p) => p[0] === 0).length, 4, `中线上四个点恰好是 0：${r.points.map((p) => p[0]).join()}`);
+      eq(r.faces, 12, "面一张不少");
+    }
+  });
+});
+
 describe("修改器收尾：部件的覆盖里写修改器", () => {
   it("document.part.add 带着 modifiers 的覆盖、document.part.set_property 写 modifiers / image_mapping = 拒，说一句，一格没写", () => {
     const { api, doc } = fresh();

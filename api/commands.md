@@ -17,7 +17,7 @@ API 总的号：2.3.0
 - `document.asset` 2.4.0（文件模型 API）
 - `document.part` 2.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
-- `mesh` 2.1.3（系统层）
+- `mesh` 2.1.4（系统层）
 - `modifier` 2.3.0（系统层）
 - `paint` 3.15.0（系统层）
 - `part` 2.3.0（系统层）
