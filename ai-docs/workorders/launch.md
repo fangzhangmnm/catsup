@@ -124,16 +124,13 @@ user 2026-12-28：「Catsup 帮我弄一个宣发工单，快，敏捷」，附�
 - 手机和平板用 Chromium 模拟触控与设备标识，只验启动。两者都能进入全屏，手机入口还有 itch 的设备不适配提示。没进管理后台。预览入口可用，去掉预览参数时普通访客仍得到 404。公开由用户决定，见第 7 刀。本次没有改线上状态。
 - 和 12-28 已记录的 release 验收合并，第 5 刀完成。验收记录不留预览密钥。
 
-**v0.24.8 备好了，等 user 说「推」**（Claude Code · 2026-12-30，user：「修一下，然后把推送什么的都准备好，itch好了我会叫你推，你不用轮询它」）
+**v0.24.8 三处都推了**（Claude Code · 2026-12-30，user：「itch你看下好了就三个一起推」）
 
-- 要推的提交 = `666aea154`（开发版已推）。比正式版 v0.24.4 多：模型导入导出、合并进带镜像的物体、炸开合并先解开画、英文界面补导出和恢复那几句。
-- 在这个提交上：类型检查过；`npm test` 1898 过、0 红；`--full` 180 过、0 红；itch 夹具 16 过，备用版冒烟 19 过，英文走查过；英文界面下在 itch 框里画一笔、四种格式导出再导回都过。没核：Blender、Unity、切片软件实际打开，iPad 真机，Safari。
-- 备好的东西在主文件夹 `.local-build/release-v0.24.8/`（不进 git）：`CatsUp-v0.24.8.zip`、`notes.md`（release 正文）、`itch/html`、`itch/local`。没有了就在 `666aea154` 上用两个打包脚本重打。
-- user 说「推」之后，在仓根依次做：
-  1. `git push github 666aea154:refs/heads/prod`，再 `gh workflow run deploy.yml --ref main -R fangzhangmnm/catsup`（推 prod 自己触发的那一次会失败，Pages 只许 main 部署）。核根路径的包 = `catsup-2d2ce567b56d.mjs`。
-  2. `gh release create v0.24.8 .local-build/release-v0.24.8/CatsUp-v0.24.8.zip -R fangzhangmnm/catsup --target 666aea1541b5e71dfd88ee8c9b8db45a4e46eabf --title "CatsUp v0.24.8" --notes-file .local-build/release-v0.24.8/notes.md`
-  3. butler（画画仓 `tools/butler/butler`）：`push .local-build/release-v0.24.8/itch/html fangzhangmnm/catsup:html --userversion v0.24.8`，`itch/local` 同样推到 `:local`，再 `status fangzhangmnm/catsup` 看处理完没有。
-- 12-30 19:48 前后 itch 的作品页和上传接口都不通，是 itch 那边的故障。
+- 提交 `666aea154`，正式版从 v0.24.4 快进过去。多了：模型导入导出、合并进带镜像的物体、炸开合并先解开画、英文界面补导出和恢复那几句。
+- 在这个提交上：类型检查过；`npm test` 1898 过、0 红；`--full` 180 过、0 红；itch 夹具 16 过，备用版冒烟 19 过，英文走查过。
+- 线上核过：官网根路径的主程序和仓里逐字节一样，`boot-guard.js` 200；[release v0.24.8](https://github.com/fangzhangmnm/catsup/releases/tag/v0.24.8) 的包下载回来和本地一样；itch `html` #2993398、`local` #2993399 处理完成，在真的 itch 页面里（无头 Chromium、英文）启动是 v0.24.8，导出 GLB 下得下来。
+- 没核：Blender、Unity、切片软件实际打开导出的文件，iPad 真机，Safari。
+- 步骤（下次照用）：`git push github <提交>:refs/heads/prod`；从 main 手动触发 `gh workflow run deploy.yml --ref main`（推 prod 自己触发的那一次会失败，Pages 只许 main 部署）；`gh release create` 带备用版的 zip；butler 推 `html`、`local` 两条。
 
 ## 第 6 刀：网站搬到腾讯云 EdgeOne
 
