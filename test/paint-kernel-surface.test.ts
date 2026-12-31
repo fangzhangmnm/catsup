@@ -75,6 +75,7 @@ const NEW_LINE: Readonly<Record<string, Readonly<Record<string, readonly string[
     "src/backend/filters/index.ts": ["getFilterKernel"],   // 调色的算法（绘制工单第 63 刀，user 2026-12-15 批）：色相 / 饱和度 / 亮度 / 对比、色彩平衡，和画画软件同一份
     "src/common/blend-modes.ts": ["BLEND_MODES"],   // 混合模式的名单（绘制工单第 88 刀，user 2026-12-16 听过之后照加）：图层的抽屉里几选一、命令查词；不手抄一份
     "src/backend/algorithms/color-cluster.ts": ["clusterColors", "partitionByNearest"],   // 按颜色拆图层（绘制工单第 64 刀，user 2026-12-15 批）：挑几种代表色、每个 texel 归最近的一种，和画画软件同一份
+    "src/backend/algorithms/defringe.ts": ["defringeAlphaZero"],   // 填色的那一份（2026-12-30 导出模型的 edge padding；等 user 批）：给别的程序的图，chart 外面的格填成最近的 chart 里的格
     "src/backend/gl/stamp-falloff.ts": ["STAMP_FALLOFF_GLSL"],   // 笔尖边缘的曲线的 GLSL（绘制返工工单第 4 刀，user 2026-12-17 批）：在显卡上算笔迹缓冲用，和画画软件的笔同一条
     "src/shell/browser-gl2-port.ts": ["BrowserGl2Port"],   // 浏览器里的显卡接口：建在 app 壳递进来的画面上（系统层以下的白名单里那一样浏览器的东西，user 12-09 批）
     // 绘制工单第 23 刀（2026-12-12）：一笔的手感经画的包装过手（文件末尾的 openKernelStrokeFeel）。三个名字 user 12-12 批了（「想拿就拿」；老目录那张表上本来就有）
@@ -91,7 +92,7 @@ const NEW_LINE_KIND: Readonly<Record<string, "root" | "plugin" | "type" | "algor
   "src/backend/weebpaint-backend.ts": "root",
   "src/backend/plugins/hosted-substeps.ts": "plugin", "src/backend/plugins/fill-by-regions.ts": "plugin", "src/backend/plugins/flood-across-pieces.ts": "plugin", "src/backend/plugins/warp-by-regions.ts": "plugin", "src/backend/plugins/host-tile-pool.ts": "plugin",
   "src/backend/workpiece/painting-workpiece.ts": "type", "src/backend/workpiece/undo-stack.ts": "type", "src/backend/workpiece/painting-view.ts": "type", "src/common/gl2-port.ts": "type", "src/common/region-map.ts": "type",
-  "src/backend/filters/index.ts": "algorithm", "src/common/blend-modes.ts": "algorithm", "src/backend/algorithms/color-cluster.ts": "algorithm", "src/backend/gl/stamp-falloff.ts": "algorithm",
+  "src/backend/filters/index.ts": "algorithm", "src/common/blend-modes.ts": "algorithm", "src/backend/algorithms/color-cluster.ts": "algorithm", "src/backend/algorithms/defringe.ts": "algorithm", "src/backend/gl/stamp-falloff.ts": "algorithm",
   "src/backend/stroke-core.ts": "algorithm", "src/common/resolved-brush.ts": "algorithm", "src/common/smooth-defaults.ts": "algorithm",
   "src/shell/browser-gl2-port.ts": "graphics",
 };

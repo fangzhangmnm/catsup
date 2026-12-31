@@ -31,6 +31,8 @@ export interface PaintImagePixels {
         take(): readonly Guid[];
         close(): void;
     };
+    /** 问过的图里现在还没摊开的，等到都有了结果（摊开了，或者摊不开）。没有要等的 = 马上好；不会 rejected。要一张画面齐全的图的人先等它（导出一份副本时拍封面）。 */
+    ready(): Promise<void>;
     /** 不再听文档。 */
     close(): void;
 }
@@ -47,9 +49,11 @@ export declare function openPaintImagePixels(doc: Src, warn: (msg: string) => vo
 /** 把一张图解开（异步）：解开好了这张图才能画（paint.stroke 对还收着的图说 imageNotReady）。已经解开 = 马上好。
  *  这样东西不在、不是一张画 = rejected。解开不是文档里的写，不进撤销。 */
 export declare function readyPaintImage(reader: AssetReader, image: Guid): Promise<void>;
-/** 交给别的程序用的一张图：整张画写成的 ORA（里面的 mergedimage.png = 合成好的一张，透明的地方已经填了颜色），多大，有没有洞（alpha 不到一半的 texel）。
- *  不是一张画、这一版读不了它的颜色 = null；解不开、现在合成不了（没有显卡接口）= rejected。模型进出工单第 2 刀（2026-12-29，Claude Code）。 */
-export declare function paintImageForOthers(reader: AssetReader, image: Guid): Promise<{
+/** 交给别的程序用的一张图：整张画写成的 ORA（里面的 mergedimage.png = 合成好的一张），多大，有没有洞（alpha 不到一半的 texel）。
+ *  inChart = 这一格在不在 chart 里（每一格归谁，由问的人答）。chart 外面的格连 alpha 一起填成最近的 chart 里的格（edge padding），洞也只数 chart 里面的：
+ *  三维自己的画面不会取到 chart 外面，别的程序会。
+ *  不是一张画、这一版读不了它的颜色 = null；解不开、现在合成不了（没有显卡接口）= rejected。模型进出工单第 2 刀（2026-12-29，Claude Code）；edge padding 2026-12-30，Claude Code。 */
+export declare function paintImageForOthers(reader: AssetReader, image: Guid, inChart: (x: number, y: number) => boolean): Promise<{
     readonly ora: Uint8Array;
     readonly width: number;
     readonly height: number;

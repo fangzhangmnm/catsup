@@ -133,6 +133,7 @@ import type { RegionRect } from "../paint/kernel/src/common/region-map.ts";
 import { getFilterKernel } from "../paint/kernel/src/backend/filters/index.ts";
 import { BLEND_MODES } from "../paint/kernel/src/common/blend-modes.ts";
 import { clusterColors, partitionByNearest } from "../paint/kernel/src/backend/algorithms/color-cluster.ts";
+import { defringeAlphaZero } from "../paint/kernel/src/backend/algorithms/defringe.ts";
 import { STAMP_FALLOFF_GLSL } from "../paint/kernel/src/backend/gl/stamp-falloff.ts";
 import { openHostTilePool } from "../paint/kernel/src/backend/plugins/host-tile-pool.ts";
 import { PseudoLayers, onCanvas, unionRect, type PseudoLayer, type WrappedPseudoLayer } from "./pseudo-layer.ts";
@@ -638,6 +639,29 @@ export class Painting implements WorkpieceBlob {
       if (this._epoch === epoch) this._latest = { bytes: b, pos };
       return b;
     });
+  }
+
+  /** 交给别的程序的一份 ORA：图层照旧，合成图（mergedimage.png）里 inside 答 false 的格，颜色连 alpha 一起换成最近的 inside 的格的（edge padding，一直填到整张填满）。
+   *  inside 的格一个不动，人擦出来的洞还是洞；它们里 alpha 为 0 的 RGB 照旧由内核的编码器填（defringe）。holes = inside 的格里有没有 alpha 不到一半的。
+   *  为什么要连 alpha：别的程序取样会压到边外面那一格，alpha 是 0 就成了洞、背景显示着就渗进背景色；只补 RGB 两样都防不住。
+   *  要摊开着、合成得了，不然 = rejected。不记成这张画存盘的那一份。（2026-12-30，Claude Code） */
+  async bytesForOthers(inside: (x: number, y: number) => boolean): Promise<{ readonly ora: Uint8Array; readonly width: number; readonly height: number; readonly holes: boolean }> {
+    if (this._state !== "unfolded") throw new Error(`painting: bytesForOthers while ${this._state}`);
+    if (this._kernel!.tokenOpen) throw new Error("painting: bytesForOthers in the middle of a write");
+    const m = this._root!.mergedImage();
+    if (!m) throw new Error("painting: no graphics to composite with");
+    const { w, h } = m, data = new Uint8ClampedArray(m.data), alpha = new Uint8ClampedArray(4 * w * h);
+    let holes = false;
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) {
+      const own = inside(x, y);
+      if (own && data[i + 3] < 128) holes = true;
+      alpha[i] = data[i + 3]; data[i + 3] = alpha[i + 3] = own ? 255 : 0;   // 第四个字节借来记「是不是 inside」：填色只认它
+    }
+    defringeAlphaZero(data, w, h); defringeAlphaZero(alpha, w, h);
+    for (let i = 0; i < data.length; i += 4) data[i + 3] = alpha[i];
+    const frozen = this._root!.frozen();
+    try { return { ora: await WeebPaintBackend.encodeFrozen(frozen, { merged: { data, w, h }, wroteWith: this._opts.wroteWith, warn: this._opts.warn }), width: w, height: h, holes }; }
+    finally { frozen.release(); }
   }
 
   /** 抄一份（大刀第二十三刀第 4 节）：样子 = 调的那一下的样子，格式名一样，新的没有历史、没放进任何 Blobs，新的那一份一律收着。

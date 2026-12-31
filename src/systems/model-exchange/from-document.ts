@@ -6,7 +6,7 @@ import type { AssetReader, Guid } from "../../document-model/asset-workpiece/ind
 import { effectiveProperty } from "../../document-model/expansion/index.ts";
 import { TRANSFORM, composeChild, placementOf } from "../../document-model/expansion/placement.ts";
 import { I34 } from "../../document-model/expansion/flags.ts";
-import { derivedAttributesOf, displayGeometriesOf, finalTriMeshOf } from "../../derived-data/of-document.ts";
+import { derivedAttributesOf, displayGeometriesOf, finalTriMeshOf, texelOwnersOf } from "../../derived-data/of-document.ts";
 import { cornerNormalsOf, hiddenFacesOf } from "../../derived-data/display-geometry/corner-normals.ts";
 import type { OccurrenceId, Occurrences } from "../../derived-data/occurrences/index.ts";
 import { type DerivedTriMesh, faceHasCanvasPlace } from "../../derived-data/tri-mesh/index.ts";
@@ -30,11 +30,18 @@ export async function sceneFromDocument(doc: ExportedDocument, root: Guid, o: Fr
   let hidden = 0;
   const r = doc.reader, notes = new Notes(), nodes: ExchangeNode[] = [], meshes: ExchangeMesh[] = [], materials: ExchangeMaterial[] = [], images: ExchangeImage[] = [];
 
+  const forOthers = async (image: Guid, asset: Guid, uv: string): ReturnType<typeof paintImageForOthers> => {
+    const owners = texelOwnersOf(doc).of(asset, uv);
+    if (owners === null || typeof owners === "string") throw new Error(`sceneFromDocument: which texels of ${image} are in a chart can't be told: ${owners}`);
+    const { owner, nobody, width, height } = owners;
+    return paintImageForOthers(r, image, (x, y) => x < width && y < height && owner[y * width + x] !== nobody);
+  };
   const pictureAt = new Map<Guid, Promise<{ material: number; width: number; height: number } | null>>();
-  const pictureOf = (image: Guid): Promise<{ material: number; width: number; height: number } | null> => {
+  // 一张图只归一个定义的一行 image_mapping，所以哪些格在 chart 里照头一个问到它的定义答就够了
+  const pictureOf = (image: Guid, asset: Guid, uv: string): Promise<{ material: number; width: number; height: number } | null> => {
     let p = pictureAt.get(image);
     if (!p) pictureAt.set(image, (p = (async () => {
-      const name = o.nameOf(image), got = await paintImageForOthers(r, image).catch(() => null), png = got && await openArchive(got.ora, o.codec).get("mergedimage.png")?.();
+      const name = o.nameOf(image), got = await forOthers(image, asset, uv).catch(() => null), png = got && await openArchive(got.ora, o.codec).get("mergedimage.png")?.();
       if (!got || !png) { notes.add("unsupportedImages", 1, name); return null; }
       const at = images.push({ name, bytes: png, mimeType: "image/png", nearest: true }) - 1;   // 三维一律取最近的 texel
       return { material: materials.push({ name, image: at, cutout: got.holes }) - 1, width: got.width, height: got.height };
@@ -52,7 +59,7 @@ export async function sceneFromDocument(doc: ExportedDocument, root: Guid, o: Fr
     const made = facesOf(o.nameOf(asset), tables, tm, o.hidden, uv, notes);
     hidden += made?.hidden ?? 0;
     if (!made?.mesh) return null;
-    const picture = uv && made.placed ? await pictureOf(row!.image!) : null, mesh = made.mesh;
+    const picture = uv && made.placed ? await pictureOf(row!.image!, asset, row!.uv) : null, mesh = made.mesh;
     if (picture) for (let i = 0; i < mesh.uv!.length; i += 2) { mesh.uv![i] = mesh.uv![i]! / picture.width; mesh.uv![i + 1] = mesh.uv![i + 1]! / picture.height; }   // 画布上的 px → 整张图是 0 到 1
     return meshes.push({ ...mesh, uv: picture ? mesh.uv : null, faceMaterial: mesh.faceMaterial.map((x) => (x === 0 && picture ? picture.material : -1)) }) - 1;
   };

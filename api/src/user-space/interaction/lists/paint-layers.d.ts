@@ -1,5 +1,6 @@
 import type { AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
+import type { ImageState } from "../ready-images.ts";
 import type { InteractionList } from "./list.ts";
 import type { LastStepEdit } from "../../tools/tool.ts";
 import { type ColorNaming } from "./layer-split.ts";
@@ -30,8 +31,8 @@ export interface PaintLayersDeps {
     openDialog(edit: LastStepEdit, afterDone?: () => void): void;
     /** 给颜色起名（按颜色拆分）；不给 = 名字写 #rrggbb。 */
     readonly colorNaming?: ColorNaming;
-    /** 这一页叫解开的一张画解开好了（或者解不开）：要重排。 */
-    unfolded(): void;
+    /** 一张画解开了没有；还收着 = 叫它解开，有了结果交互内核重排（../ready-images.ts）。 */
+    imageState(image: Guid): ImageState;
     /** 跑一串调用 = 一步；交回跑没跑（被拒 = false）。 */
     step(calls: readonly ApiCall[], label: string, o?: {
         readonly done?: string;

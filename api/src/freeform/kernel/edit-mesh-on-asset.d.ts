@@ -31,10 +31,13 @@ export interface MeshGlue {
         set(to: ActiveSelection | null): void;
         settle(): void;
     };
-    /** 开引擎时递的夹住的面；free = 这一段里挪点不夹（命令收尾时把整块新几何翻到留的那一侧用：翻过去要穿过面）。 */
+    /** 开引擎时递的夹住的面；free = 这一段里挪点不夹（命令收尾时把整块新几何翻到留的那一侧用：翻过去要穿过面）。
+     *  place = 刚建出来的点第一次落位（copyRowsAcross 建的行先是默认值，也就是原点）：不是挪动，不夹；落在不留的那一侧归命令收尾（../ops/keep-side.ts）。
+     *    size = 算这批位置时经手的数有多大（米；0 = 位置是照抄的、没算过）：坐标面那个坐标剩下的不到它的 ARRIVED 那么多 = 换算的舍入误差，写成恰好是 0。2026-12-30 */
     readonly clip: {
         readonly planes: readonly ClipPlane[];
         free<T>(fn: () => T): T;
+        place(rows: readonly number[], meters: ArrayLike<number>, size: number): void;
     };
     /** 这条命令的账：新长了哪些（这一条命令里新生、现在还活着的行）、算法记下的抱怨。 */
     /** 命令做完那一下叫一次（commands.ts 的 def 叫，命令里不各写一遍）：开引擎时递了 correctFaceAttributes = 被挪过的 point 上的 corner 照位置重新取值（./edit-mesh-core.ts 的 finish）；没递 = 什么都不做。 */
@@ -81,7 +84,7 @@ export declare function meshViewOf(r: AssetReader, g: Guid): MeshView | null;
  *    · 挪完到了面的另一侧的点停在面上（那个坐标写成 0）；
  *    · 挪完落在面上、只差这一下挪动自己的舍入误差的点（那个坐标剩下的不到挪之前的十亿分之一：吸附到面上的点、边时，世界和这一层的坐标来回换算留下的 1e-17 这种数）写成恰好是 0。
  *      这一条是比例，不是距离：从一米外挪到离面一微米的点照样不算在面上；它只认「这一下是照着面上去的」。
- *  在不在面上 = 恰好是 0，没有容差。新加的点（addPoints）不管；拷贝出来的点落在原来的位置上，之后再挪就照上面两条。
+ *  在不在面上 = 恰好是 0，没有容差。新加的点（addPoints）、抄进来的点第一次落位（MeshGlue 的 clip.place）不管；拷贝出来的点落在原来的位置上，之后再挪就照上面两条。
  *  这几个面从哪来引擎不知道（总接线递给登记命令的那一层）。 */
 export interface ClipPlane {
     readonly axis: 0 | 1 | 2;

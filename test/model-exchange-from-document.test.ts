@@ -65,6 +65,34 @@ describe("模型进出：文档 → 枢纽", () => {
     const back = toHub(await readModel([(await writeModel("glb", cut, "a", TOOLS)).file], TOOLS), { mergePoints: true }).scene;
     assert(back.materials[0]!.cutout && back.images[0]!.nearest, "走一圈 glb");
   });
+  it("画：别的程序取样压到 chart 边外面一点，取到的还是这张面自己的颜色；画满了 = 没有洞，擦出来的洞还是洞", async () => {
+    // 别的程序没有三维自己画面里的那两道保证（src/minccino/providers/three/face-base.ts 的 centroid 和夹格子），棱上的取样点会落到 chart 外面那一格。2026-12-30 导出的乌龟沿着缝漏洞就是这样来的。
+    const COLORS = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1]] as const;
+    const s = open(); s.box(ROOT, [1, 0.73, 1.31]);   // 边长不是整格
+    s.run({ name: "paint.add_image", args: { asset: ROOT, new_image: mint(), texel_density: 10 } }, ...COLORS.map((c, f): ApiCall => ({ name: "paint.fill", args: { asset: ROOT, faces: Int32Array.of(f), color: [c[0], c[1], c[2]] } })));
+    const look = async (): Promise<{ cutout: boolean; clear: number; wrong: number; holes: number[] }> => {
+      const { scene } = await s.scene(), m = scene.meshes[0]!, png = await decodePngToBytes(scene.images[0]!.bytes), holes: number[] = [];
+      const at = (u: number, v: number): readonly number[] => { const x = Math.min(png.w - 1, Math.max(0, Math.floor(u * png.w))), y = Math.min(png.h - 1, Math.max(0, Math.floor(v * png.h))), i = 4 * (y * png.w + x); return [png.data[i]!, png.data[i + 1]!, png.data[i + 2]!, png.data[i + 3]!]; };
+      let wrong = 0, clear = 0;
+      for (let i = 3; i < png.data.length; i += 4) if (png.data[i]! < 128) clear++;
+      for (let f = 0; f + 1 < m.faceStart.length; f++) {
+        const a = m.faceStart[f]!, n = m.faceStart[f + 1]! - a, U = (k: number): number => m.uv![2 * (a + k % n)]!, V = (k: number): number => m.uv![2 * (a + k % n) + 1]!;
+        const cu = Array.from({ length: n }, (_, k) => U(k)).reduce((p, q) => p + q) / n, cv = Array.from({ length: n }, (_, k) => V(k)).reduce((p, q) => p + q) / n, mid = at(cu, cv);
+        if (mid[3]! < 128) { holes.push(f); continue; }
+        for (let k = 0; k < n; k++) for (let j = 1; j < 20; j++) {   // 沿着每条边走，垂直着往外挪 0.05 格（顶点正对角的那一格离两块 chart 一样远时归谁都行，不查）
+          const u = U(k) + (U(k + 1) - U(k)) * j / 20, v = V(k) + (V(k + 1) - V(k)) * j / 20, up = Math.abs(U(k + 1) - U(k)) * png.w < 1e-6, got = up ? at(u + Math.sign(u - cu) * 0.05 / png.w, v) : at(u, v + Math.sign(v - cv) * 0.05 / png.h);
+          if (got.join() !== mid.join()) wrong++;
+        }
+      }
+      return { cutout: scene.materials[0]!.cutout, clear, wrong, holes };
+    };
+    eq(JSON.stringify(await look()), JSON.stringify({ cutout: false, clear: 0, wrong: 0, holes: [] }), "背景显示着：边外面不是背景色");
+    s.run({ name: "paint.set_background", args: { asset: ROOT, visible: false } });
+    eq(JSON.stringify(await look()), JSON.stringify({ cutout: false, clear: 0, wrong: 0, holes: [] }), "背景关着、画满了：不是有洞的材质，边外面不是空的");
+    s.run({ name: "paint.fill", args: { asset: ROOT, faces: Int32Array.of(2), erase: true } });
+    const cut = await look();
+    assert(cut.cutout && cut.clear > 0, "擦掉一张面 = 有洞"); eq(cut.holes.join(), "2"); eq(cut.wrong, 0, "别的面不受它影响");
+  });
   it("硬表面同一条路：有洞的面切成三角形，面积对", async () => {
     const b = bench();
     b.run((w) => writeBrep(w, SAMPLES["窗，洞里另有一张面"]!));

@@ -286,6 +286,16 @@ export declare class Painting implements WorkpieceBlob {
     /** 这张画的状态不可信：里面的步全部作废，整条历史作废。写到一半（令牌开着）不许叫。 */
     distrust(why: string): void;
     toBytes(): Promise<Uint8Array>;
+    /** 交给别的程序的一份 ORA：图层照旧，合成图（mergedimage.png）里 inside 答 false 的格，颜色连 alpha 一起换成最近的 inside 的格的（edge padding，一直填到整张填满）。
+     *  inside 的格一个不动，人擦出来的洞还是洞；它们里 alpha 为 0 的 RGB 照旧由内核的编码器填（defringe）。holes = inside 的格里有没有 alpha 不到一半的。
+     *  为什么要连 alpha：别的程序取样会压到边外面那一格，alpha 是 0 就成了洞、背景显示着就渗进背景色；只补 RGB 两样都防不住。
+     *  要摊开着、合成得了，不然 = rejected。不记成这张画存盘的那一份。（2026-12-30，Claude Code） */
+    bytesForOthers(inside: (x: number, y: number) => boolean): Promise<{
+        readonly ora: Uint8Array;
+        readonly width: number;
+        readonly height: number;
+        readonly holes: boolean;
+    }>;
     /** 抄一份（大刀第二十三刀第 4 节）：样子 = 调的那一下的样子，格式名一样，新的没有历史、没放进任何 Blobs，新的那一份一律收着。
      *  摊开着 = 拿住现在的图块（装配根的 frozen()，不拷像素、不合成），新的那一份拿着它收着、不当场建内核（第二十四刀第 0 节）；
      *  收着 / 正在摊开 = 共用收着的那一份（ora 字节交进来之后不再改；拿着图块的那一份只读，两边各自放手）。

@@ -11,7 +11,7 @@ export { paintImageForOthers, readyPaintImage } from "./image-pixels.ts";
 export { openStrokeFeel, type StrokeFeel, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample, type KernelBrushPreset } from "./stroke-feel.ts";
 export { REMAP_COMMANDS, RESAMPLE_FILTERS, RESAMPLE_MOST_TEXELS } from "./remap.ts";
 export { pairLayers, type LayerPairing, type LayerPairingHow, type LayerPairingRow, type PairingLayer } from "./layer-pairing.ts";
-export { ARRIVE_COMMANDS, arrivalLayerDifferences, arrivalNewImages, arrivalPairs, type ArrivalPair } from "./arrive.ts";
+export { ARRIVE_COMMANDS, arrivalImages, arrivalLayerDifferences, arrivalNewImages, arrivalPairs, type ArrivalPair } from "./arrive.ts";
 export { paintTargetState, sampleImageColor, surfaceTexelAt, surfaceTexelLength, uvMapCanvas, type PaintTargetState } from "./brush-reads.ts";
 import type { ApiModule, CommandNamesOf } from "../api/registry.ts";
 export { GROUP_BLEND_MODES, LAYER_BLEND_MODES, LAYER_COMMANDS, layerCount, layerPath, MAX_LAYERS, NEW_IMAGE_BACKGROUND, paintBackground, paintLayerPath, paintLayers, paintLayerState, paintLayerTree, paintReferenceLayer, paintUnreadableNodes, type PaintBackground, type PaintLayer, type PaintLayerNode, type PaintUnreadableNode } from "./layers.ts";

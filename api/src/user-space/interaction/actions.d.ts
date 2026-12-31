@@ -9,6 +9,7 @@ import type { Workbench } from "../workbench/index.ts";
 import { type OptionContext } from "../../controller/tool-options.ts";
 import type { OrbitCamera, Viewport } from "../../view/camera.ts";
 import { type Said } from "./command-say.ts";
+import { type ImageReadier } from "./ready-images.ts";
 /** 文档上用到的口（document 只由 app 壳装配，这里不 import 它；照 base.ts 的 ToolDoc 写成结构类型）。 */
 export type InteractionDoc = ToolDoc & Parameters<typeof placementsOf>[0] & {
     runGesture(calls: readonly ApiCall[], opts: {
@@ -55,6 +56,8 @@ export interface ActionDeps {
     readonly pickTool: (id: string) => void;
     /** 弹一个小菜单。 */
     readonly menu: (rows: readonly MenuRow[]) => void;
+    /** 要用的画先解开（./ready-images.ts；交互内核开的那一个）。 */
+    readonly images: Pick<ImageReadier, "wait" | "whyFailed">;
     /** 开一扇弹窗（绘制工单第 20 刀）：照这一份先填参数；afterDone = 确定并且落定了一步之后叫。开不了 = 那一头自己在提示行说为什么。 */
     readonly openDialog: (edit: LastStepEdit, afterDone?: () => void) => void;
     /** 做之前问一句 yes / no（绘制工单第 66 刀）：答应了 = 叫 run。 */
@@ -96,6 +99,7 @@ export interface ImmediateItem {
     readonly id: string;
     readonly label: string;
     readonly stepLabel?: string;
+    images?(): readonly Guid[];
     calls?(): readonly ApiCall[];
     lastStepEdit?(): LastStepEdit | null;
     dialog?(): LastStepEdit | null;
