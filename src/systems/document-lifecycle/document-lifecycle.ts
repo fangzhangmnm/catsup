@@ -250,6 +250,8 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
   readonly directories?: readonly RegisteredDirectory[];
   /** 装着的那一份现在的缩略图（存、导出的那一下叫，同步）。不给、交回 null = 包里不放缩略图。 */
   thumbnail?(): Thumbnail | null;
+  /** 等到拍缩略图要用的东西齐了（画解开了）。导出一份副本之前等它；存不等（关页那一下的存等不了）。不给 = 不用等。不会 rejected。2026-12-30 Claude Code。 */
+  thumbnailReady?(): Promise<void>;
   /** 加密的容器（上岸表第 139 件）。不给 = 这一页没有加密。 */
   readonly seal?: SealPorts;
 }
@@ -692,6 +694,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   const keptOld = (name: string): void => say(`${name}：这台设备的图库里已经是云端的那一版，但是没打开它；手上这一份还是之前的，存的时候会盖掉云端那一版`);
   /** 导出一份副本；交回交出去了没有（人取消了 = false）。加密的先问要加密的还是明文的。 */
   async function exportInner(): Promise<boolean> {
+    await d.thumbnailReady?.();   // 刚打开就导出：画还在解开，这时拍的封面没有贴图
     const f = need();
     if (f.document.gestureOpen) { say(uiText("手上的这一步做完再导出", "Finish the current step before exporting")); return false; }
     let bytes = await packageBytes(f.copy({ tenants: carried(), thumbnail: shot() }), d.codec), name = `${bare(home.fileName())}-${d.stamp()}${d.suffix}`;

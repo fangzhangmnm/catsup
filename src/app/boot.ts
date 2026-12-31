@@ -297,7 +297,7 @@ function uxFor(look: Look, accentId: string, aids: EditAids): UxFrame {
 
 // ---------- 开一份文档 / 关掉这一份 ----------
 /** 开着的那一份（没有 = null）：只记怎么收。 */
-let opened: { readonly doc: Document; readonly scene: string; readonly wb: Workbench; shot(): PackageThumbnail | null; close(): void } | null = null;
+let opened: { readonly doc: Document; readonly scene: string; readonly wb: Workbench; shot(): PackageThumbnail | null; imagesReady(): Promise<void>; close(): void } | null = null;
 /** 配置里住本机的那一家：本机键值里的一格。 */
 const DEVICE_CONFIG_KEY = "workbench.config";
 const deviceConfig: ConfigDevicePort = deviceConfigPort(
@@ -312,6 +312,8 @@ function workbenchStored(): WorkbenchStored {
 }
 /** 装着的那一份现在的缩略图（存、导出的时候文档的生命周期来要）。没装着 = 没有。 */
 const thumbnailNow = (): PackageThumbnail | null => opened?.shot() ?? null;
+/** 画面上的画都解开了（或者解不开）：导出一份副本之前等它，封面上才有贴图。 */
+const thumbnailReady = async (): Promise<void> => { await opened?.imagesReady(); };
 
 const editorScenes = (doc: Document): string[] => [...doc.reader.guids()].filter((g) => readEditorScene(doc.reader, g) !== null);
 /** 这一份能不能装到页面上：一份文档里现在只许正好一个编辑器场景（多场景到时候再定进哪一个）。不能 = 一句为什么。 */
@@ -479,6 +481,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
       try { return packageThumbnail((t) => { if (t.cell !== null) renderer.setLook({ ...look, pixel: { mode: "fill", pixel_size: t.cell }, screen: { ...look.screen, shell: null } }); return renderer.captureRgba({ camera, grid: null }, { w: t.shot.side, h: t.shot.side }, t.shot.dpr); }, plan); }
       finally { renderer.setLook(look); dirty = true; }   // 拍的时候引擎换过一身衣服：下一帧照主视图重画
     },
+    imagesReady: () => images.ready(),
     // 收的顺序和装的顺序倒着：同步点（连同每个界面零件、画面和财政部的账）→ 输入 → 交互（开着的手势在这里取消）→ 引擎手里的源和显示入口。
     close() { loop.stop(); input.dispose(); interaction.close(); rooted.close(); images.close(); },
   };
@@ -545,7 +548,7 @@ const pwa = initPwaShell({
 if (new URLSearchParams(location.search).has("reset")) showNotice({ text: `已清缓存重启 · ${APP_VERSION}`, level: "info" });
 
 const libraryHost = mountLibrary();
-const lifecycle = mountDocumentPage({ library: libraryHost.deps, blobs: PAINTING_BLOBS, build: () => { const build = documentBuild(documentOptions()); return (contents) => { const doc = withGeometryReadings(build(contents)); configureStrokeCoverage(doc, STROKE_COVERAGE); return doc; }; } /* 每份文档建好就递「几何类型 → 读法」（修改器工单第 1 刀） */, seed: seedNewDocument, runStep: (doc, commands, label) => { apiOf(doc).runGesture(commands, { label }); }, fits, show: openDocument, hide: closeDocument, workbench: workbenchStored, workbenchTenant: { place: WORKBENCH_PLACE, client: workbenchClient(WORKBENCH_KEYS) }, directories: [referenceDirectory], thumbnail: thumbnailNow, seal: sealPorts }, (files) => modelImports.fromFiles(files) || imageImports.fromFiles(files));
+const lifecycle = mountDocumentPage({ library: libraryHost.deps, blobs: PAINTING_BLOBS, build: () => { const build = documentBuild(documentOptions()); return (contents) => { const doc = withGeometryReadings(build(contents)); configureStrokeCoverage(doc, STROKE_COVERAGE); return doc; }; } /* 每份文档建好就递「几何类型 → 读法」（修改器工单第 1 刀） */, seed: seedNewDocument, runStep: (doc, commands, label) => { apiOf(doc).runGesture(commands, { label }); }, fits, show: openDocument, hide: closeDocument, workbench: workbenchStored, workbenchTenant: { place: WORKBENCH_PLACE, client: workbenchClient(WORKBENCH_KEYS) }, directories: [referenceDirectory], thumbnail: thumbnailNow, thumbnailReady, seal: sealPorts }, (files) => modelImports.fromFiles(files) || imageImports.fromFiles(files));
 // 开局照部署方式说的话（官网在哪；这个浏览器存不住东西）：上岸表第 136 件，src/app/site-hint.ts
 showHintLines(deployment(), deviceKvPersistent());
 // API 里在文档外面的那一类（上岸表第 168 件）：整页一个登记处，现在只有文档的生命周期的 doc 模块。

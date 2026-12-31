@@ -751,6 +751,13 @@ describe("上岸表第 140 件：包里的缩略图（从 app 壳这一层走）
     es = await entries(d.files.get("house-20261202-2359.catsup")!.bytes);
     assert(manifestOf(es).thumbnail === "thumbnail.jpg" && same(es[es.length - 1][1], pic.bytes), "导出的副本里也带着");
 
+    // 刚打开就导出（2026-12-30）：封面要用的画还没解开 = 等它解开了才拍
+    let ready = false;
+    const e = shell(d, script(), undefined, undefined, { thumbnail: () => (ready ? pic : null), thumbnailReady: async () => { await new Promise((ok) => setTimeout(ok, 5)); ready = true; } });
+    e.life.start(); await e.life.openPicked(d.picked("house.catsup")); await e.life.exportCopy();
+    es = await entries([...d.files.entries()].filter(([n]) => n.startsWith("house-")).pop()![1].bytes);
+    assert(ready && manifestOf(es).thumbnail === "thumbnail.jpg", "等到了才拍，封面在");
+
     // 另一处打开：缩略图不算带着的东西；这一处不给缩略图，存回去 = 包里没有
     const b = shell(d, script());
     b.life.start();

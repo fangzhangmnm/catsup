@@ -8,6 +8,7 @@
 //   · 它的 color_settings 是这一版读得出的那一种（颜色、sRGB、不预乘）；
 //   · 它的字节是一张画（画的包装 Painting，格式 ora）——导入的原图（png、jpg）这一版不读；
 //   · 画摊开了。还收着 = 这一下就叫它摊开（异步），摊开好了记进账；摊开失败说一句（warn），不再试，直到这张图的字节被换过。
+//     别人已经叫了、正在摊开的（开局交互内核先叫这一层的画，src/user-space/interaction/ready-images.ts）也等：交回 null 的图只要还会好，好了就一定记进账，不管是谁叫的（2026-12-30，Claude Code）。
 // 谁叫摊开：显示问到的才摊开（没有人摆着的图不动）。以后画笔工具进工具时也叫（提案第 2.4 节的 readyImage），那是第 11 刀的事。
 // 账上记什么：显示问过的图里——文档里它的 JSON 或者字节被写过、它整个加了 / 没了、它摊开好了、开着的一笔盖在它上面的样子变了。可以多报，不许漏。
 //   最后一样不是文档里的写（伪图层不是真相）：听发布的第二栏（onVisibleChanges；绘制返工工单第 3 刀，2026-12-16 Claude Opus 5.5）。这里只拿它知道哪张图要重拿，盖着什么只问画要合成好的图。
@@ -32,9 +33,12 @@ export interface PaintImagePixels {
   pixels(image: Guid, have?: number): ImagePixels | ImageOnGraphics | null;
   /** 开一本账：从开账（或者上一次取）到现在，问过的图里哪几张的像素要重拿。不用了 close。 */
   subscribe(): { take(): readonly Guid[]; close(): void };
+  /** 问过的图里现在还没摊开的，等到都有了结果（摊开了，或者摊不开）。没有要等的 = 马上好；不会 rejected。要一张画面齐全的图的人先等它（导出一份副本时拍封面）。 */
+  ready(): Promise<void>;
   /** 不再听文档。 */
   close(): void;
 }
+type Waiting = { readonly blob: Painting; readonly done: Promise<void> };
 type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly blob?: boolean }): DocumentChangeSubscription; onVisibleChanges(fn: (c: VisibleChanges) => void): () => void };
 
 /** 一份文档的图的像素。warn = 摊开失败时往哪说（不许吞）。 */
@@ -46,6 +50,8 @@ export function openPaintImagePixels(doc: Src, warn: (msg: string) => void): Pai
   const asked = new Set<Guid>();
   /** 摊开失败过的那一份字节：不再试。 */
   const failed = new WeakSet<Painting>();
+  /** 问的时候还没摊开的图：等的是哪一份字节。有了结果就拿掉。 */
+  const waiting = new Map<Guid, Waiting>();
   const books = new Set<Set<Guid>>();
   let open = true;
   const mark = (g: Guid): void => { for (const b of books) b.add(g); };
@@ -63,8 +69,11 @@ export function openPaintImagePixels(doc: Src, warn: (msg: string) => void): Pai
       if (!isReadableColor(readColorSettings(r.find(image, [COLOR_SETTINGS])))) return null;
       const blob = r.blob(image);
       if (!(blob instanceof Painting)) return null;
-      if (blob.state === "folded" && !failed.has(blob)) {
-        blob.unfold().then(() => { if (open) mark(image); }, (e: unknown) => { failed.add(blob); warn(`paint: image ${image} cannot be shown (${e instanceof Error ? e.message : String(e)})`); });
+      if ((blob.state === "folded" || blob.state === "unfolding") && !failed.has(blob)) {
+        if (waiting.get(image)?.blob !== blob) {   // unfold()：已经在摊开的交回同一个，不会摊两遍
+          const mine: Waiting = { blob, done: blob.unfold().then(() => { if (open) mark(image); }, (e: unknown) => { failed.add(blob); warn(`paint: image ${image} cannot be shown (${e instanceof Error ? e.message : String(e)})`); }).then(() => { if (waiting.get(image) === mine) waiting.delete(image); }) };
+          waiting.set(image, mine);
+        }
         return null;
       }
       const shared = blob.pictureOnGraphics();
@@ -80,7 +89,8 @@ export function openPaintImagePixels(doc: Src, warn: (msg: string) => void): Pai
       books.add(book);
       return { take: (): readonly Guid[] => { follow(); const out = [...book]; book.clear(); return out; }, close: (): void => { books.delete(book); } };
     },
-    close(): void { if (!open) return; open = false; changes.close(); stopVisible(); books.clear(); asked.clear(); },
+    async ready(): Promise<void> { await Promise.all([...waiting.values()].map((x) => x.done)); },
+    close(): void { if (!open) return; open = false; changes.close(); stopVisible(); books.clear(); asked.clear(); waiting.clear(); },
   });
 }
 

@@ -15,7 +15,7 @@ import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAM
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
-import { PAINT_REGISTRATION, openPaintImagePixels } from "../src/systems/paint/index.ts";
+import { PAINT_REGISTRATION, openPaintImagePixels, readyPaintImage } from "../src/systems/paint/index.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
 import { softPaintingGraphics } from "./painting-kit.ts";
 import { encodeDocToOra, paintingDataToEncodeDoc } from "../src/paint/kernel/src/backend/ora.ts";
@@ -108,6 +108,26 @@ describe("绘制工单第 4 刀：image_mapping 的每一行、UV 列、图的�
     eq(src.texture(gid(9)), null, "不在的图 = null");
     eq(src.texture(ROOT), null, "不是图的东西 = null");
     src.dispose(); images.close();
+  });
+  it("别人先叫它解开的（开局交互内核先叫，2026-12-30）：显示来问时正在解开，解开好了照样记进账、拿得到像素", async () => {
+    const d = scene(await oraBytes(), MAPPING), images = openPaintImagePixels(d, (m) => { throw new Error(m); }), src = new AssetSceneSource(d, ROOT, images), cur = src.cursor();
+    cur.take();
+    const first = readyPaintImage(d.reader, IMAGE);   // 没经过显示
+    eq((d.reader.blob(IMAGE) as Painting).state, "unfolding");
+    eq(src.texture(IMAGE), null, "正在解开"); eq(src.texture(IMAGE), null, "再问一次也一样");
+    eq(JSON.stringify(cur.take()!.textures), "[]", "还没好");
+    await images.ready();   // 导出一份副本拍封面之前等的就是它
+    await first;
+    eq(JSON.stringify(cur.take()!.textures), JSON.stringify([IMAGE]), "解开好了：记进账，一次");
+    assert(src.texture(IMAGE) !== null, "拿得到像素");
+    eq(JSON.stringify(cur.take()!.textures), "[]", "没再变");
+    src.dispose(); images.close();
+    // 解不开的：ready 照样等得到头，说一句
+    const said: string[] = [], bad = scene(new Uint8Array([1, 2, 3, 4]), MAPPING), broken = openPaintImagePixels(bad, (m) => { said.push(m); });
+    readyPaintImage(bad.reader, IMAGE).catch(() => { /* 叫的那一头自己说 */ });
+    eq(broken.pixels(IMAGE), null); await broken.ready();
+    eq(said.length, 1, "说一句"); eq(broken.pixels(IMAGE), null); await broken.ready(); eq(said.length, 1, "不再试");
+    broken.close();
   });
   it("读到不对劲的不替人修：uv 写的列不在 = 这一行不交；读不懂的行不交、别的行照交；color_settings 读不了的图 = 没有像素", async () => {
     const ora = await oraBytes();
