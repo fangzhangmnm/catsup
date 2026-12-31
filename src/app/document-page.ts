@@ -26,8 +26,8 @@ import type { Problem } from "../systems/document-lifecycle/document-file.ts";
 /** 列给人看最多几条；多的说还有几条。 */
 const MAX_LINES = 12;
 const listOf = (ps: readonly Problem[]): string => {
-  const lines = ps.slice(0, MAX_LINES).map((p) => `${p.at}：${p.reason}`);
-  if (ps.length > MAX_LINES) lines.push(`……还有 ${ps.length - MAX_LINES} 条`);
+  const lines = ps.slice(0, MAX_LINES).map((p) => `${p.at}${uiText("：", ": ")}${p.reason}`);
+  if (ps.length > MAX_LINES) lines.push(uiText(`……还有 ${ps.length - MAX_LINES} 条`, `…and ${ps.length - MAX_LINES} more`));
   return lines.join("\n");
 };
 const sizeOf = (n: number): string => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
@@ -66,15 +66,17 @@ const ask: LifecycleDeps<LifecycleDocument>["ask"] = {
   refused: async (fileName, why, problems) => { await openConfirmSheet((englishUI ? `Could not open ${fileName}` : `打不开 ${fileName}`), `${why}\n\n${listOf(problems)}`, { okLabel: uiText("知道了", "Got it"), noCancel: true }); },
   rename: (now) => openInputSheet(uiText("改名", "Rename"), { message: uiText("下次存的时候用这个名字。", "Use this name the next time you save."), defaultValue: now, okLabel: uiText("改", "Rename") }),
   // 回到文件的样子（上岸表第 154 件；user 12-09「先做能做的，不说谎」）：三个钮；这一下不能反悔，面板上不写「可以反悔」
-  revert: (fileName, changed) => openChoiceSheet<"revert" | "exportFirst">("回到文件的样子", `重新读一遍 ${fileName} 存着的样子${changed ? "，这里改了还没存进去的都丢掉" : "（这里没有没存的改动；文件在外面被改过的话读到的是新的）"}。回去之后不能撤销。`, [
-    { label: "回到文件的样子", value: "revert", danger: changed },
-    ...(changed ? [{ label: "先导出一份副本，再回", value: "exportFirst" as const, primary: true }] : []),
+  revert: (fileName, changed) => openChoiceSheet<"revert" | "exportFirst">(uiText("回到文件的样子", "Revert to saved"), uiText(`重新读一遍 ${fileName} 存着的样子${changed ? "，这里改了还没存进去的都丢掉" : "（这里没有没存的改动；文件在外面被改过的话读到的是新的）"}。回去之后不能撤销。`,
+    `Reload ${fileName} as it was last saved. ${changed ? "Unsaved changes here will be lost." : "There are no unsaved changes here. If the file was changed elsewhere, you get the new version."} This cannot be undone.`), [
+    { label: uiText("回到文件的样子", "Revert to saved"), value: "revert", danger: changed },
+    ...(changed ? [{ label: uiText("先导出一份副本，再回", "Export a copy first"), value: "exportFirst" as const, primary: true }] : []),
   ]),
-  exportForm: (fileName) => openChoiceSheet<"sealed" | "plain">(uiText("导出一份副本", "Export a copy"), `${fileName} 是加密的。加密的副本要口令才打得开（7-Zip 输口令也能开）；明文的副本谁拿到都能看。`, [
-    { label: "加密的副本", value: "sealed", primary: true },
-    { label: "明文的副本", value: "plain", danger: true },
+  exportForm: (fileName) => openChoiceSheet<"sealed" | "plain">(uiText("导出一份副本", "Export a copy"), uiText(`${fileName} 是加密的。加密的副本要口令才打得开（7-Zip 输口令也能开）；明文的副本谁拿到都能看。`, `${fileName} is encrypted. An encrypted copy needs the passphrase to open (7-Zip works too). Anyone can open an unencrypted copy.`), [
+    { label: uiText("加密的副本", "Encrypted copy"), value: "sealed", primary: true },
+    { label: uiText("明文的副本", "Unencrypted copy"), value: "plain", danger: true },
   ]),
-  decrypt: (fileName, inLibrary) => openConfirmSheet("解除加密？", inLibrary ? `${fileName} 会变回明文，存在这台设备和云端（网盘的版本历史里也是明文）。` : `${fileName} 下次存的时候写成明文，谁拿到文件都能看。`, { okLabel: "解除加密", cancelLabel: uiText("回去", "Go back"), danger: true }),
+  decrypt: (fileName, inLibrary) => openConfirmSheet(uiText("解除加密？", "Remove encryption?"), inLibrary ? uiText(`${fileName} 会变回明文，存在这台设备和云端（网盘的版本历史里也是明文）。`, `${fileName} will be stored unencrypted on this device and in the cloud, including the cloud version history.`)
+    : uiText(`${fileName} 下次存的时候写成明文，谁拿到文件都能看。`, `${fileName} will be written unencrypted the next time you save. Anyone with the file can open it.`), { okLabel: uiText("解除加密", "Remove encryption"), cancelLabel: uiText("回去", "Go back"), danger: true }),
 };
 
 /** 导出一份副本：触屏 = 分享，电脑 = 下载（src/app/share-or-download.ts）。交回要说的一句；人取消了 = null。 */
@@ -101,7 +103,7 @@ function crashPorts(): ShadowPorts {
     // 崩溃影子是附加层：存不住（库打不开、满了）只在控制台说，头一次另外在页面上说一句
     report(what, e) {
       console.warn(`crash shadow: could not ${what}:`, e);
-      if (!warned) { warned = true; showNotice({ id: "crash-shadow-off", level: "warning", text: "这台设备上存不住崩溃影子：没存就关掉、崩掉的话找不回来。存和导出照常。" }); }
+      if (!warned) { warned = true; showNotice({ id: "crash-shadow-off", level: "warning", text: uiText("这台设备上存不住崩溃影子：没存就关掉、崩掉的话找不回来。存和导出照常。", "Crash recovery is unavailable on this device. Unsaved work is lost if the page closes or crashes. Saving and exporting still work.") }); }
     },
   };
 }
@@ -113,10 +115,11 @@ async function askLeftovers(lifecycle: DocumentLifecycle): Promise<void> {
   const next = (): void => {
     const l: Leftover | undefined = queue.shift();
     if (!l) return;
-    const t = new Date(l.at);
+    const t = new Date(l.at), when = `${t.getMonth() + 1}/${t.getDate()} ${p2(t.getHours())}:${p2(t.getMinutes())}`;
     showNotice({
       id: "crash-shadow-leftover", level: "warning", timeoutMs: null,
-      text: `上次没存的「${l.name}」还留着一份（${t.getMonth() + 1}/${t.getDate()} ${p2(t.getHours())}:${p2(t.getMinutes())}，${l.home === "file" ? "硬盘上的文件改过没存回去的样子" : "还没有家的文档"}）。恢复 = 开成一份新的、还没有家的文档。`,
+      text: uiText(`上次没存的「${l.name}」还留着一份（${when}，${l.home === "file" ? "硬盘上的文件改过没存回去的样子" : "还没有家的文档"}）。恢复 = 开成一份新的、还没有家的文档。`,
+        `Unsaved work from last time: ${l.name} (${when}, ${l.home === "file" ? "changes not saved back to the file" : "never saved to a file"}). Restore opens it as a new unsaved document.`),
       actions: [
         { label: uiText("恢复", "Restore"), primary: true, onClick: () => { void lifecycle.recover(l).finally(next); } },
         { label: uiText("丢弃", "Discard"), onClick: () => { void lifecycle.forget(l).finally(next); } },

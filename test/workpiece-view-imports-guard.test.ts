@@ -39,7 +39,7 @@ const LINE = ["src/systems/document-lifecycle",   /* 文档的生命周期这一
   //   ② 黑匣子和报错的入口：老编辑器记账的那一行切去 src/app/editor-trace-line.ts（留给老程序）之后，这三个文件和黑匣子用的版本号不再连着老编辑器
   "src/app/debug-log.ts", "src/app/error-funnel.ts", "src/app/debug-lines.ts", "src/version.ts",
   // 上岸表第 132 件「无地：新建、打开、保存」（2026-12-02 Claude Fable 5.2）：新的线里新写的六个文件（部署方式的叶子文件、压缩、浏览器的文件接口、家、文档的生命周期、它接到网页上的那一个），不是翻译层；
-  //   加一个转正的外壳文件 src/app/share-or-download.ts（交文件给人：分享或者下载；什么都不 import）
+  //   加一个转正的外壳文件 src/app/share-or-download.ts（交文件给人：分享或者下载；只 import 界面语言）
   "src/deployment.ts", "src/deployment-policy.ts", "src/app/site-hint.ts", "src/app/reference-window-host.ts", "src/app/zip-codec.ts", "src/app/local-file.ts", "src/systems/document-lifecycle/home.ts", "src/systems/document-lifecycle/document-lifecycle.ts", "src/app/document-page.ts", "src/app/share-or-download.ts", "src/systems/document-lifecycle/edit-lock.ts",
   // 上岸表第 140 件「包里的缩略图」（2026-12-09 Claude Opus 5.5）：新的线里新写的，拍出来的像素 → 正方形的 JPEG，不是翻译层
   "src/app/package-thumbnail.ts",

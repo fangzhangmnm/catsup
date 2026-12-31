@@ -64,6 +64,11 @@ try {
   await check("Download");
   const [download] = await Promise.all([page.waitForEvent("download"), click("Download")]);
   await check("Saved a copy");
+  // 模型导出（2026-12-30 Claude Code）：v0.24.5–v0.24.7 的英文界面里导出完说的是中文
+  await frame.locator("#btnMenu").click();
+  await click("Export…");
+  const [model] = await Promise.all([page.waitForEvent("download"), click("GLB (web, Blender)")]);
+  await check(`Downloaded ${model.suggestedFilename()}`);
   assert.match(download.suggestedFilename(), /\.catsup$/);
   const drop = bytes => frame.evaluate(b => {
     const dt = new DataTransfer();
