@@ -132,6 +132,12 @@ user 2026-12-28：「Catsup 帮我弄一个宣发工单，快，敏捷」，附�
 - 没核：Blender、Unity、切片软件实际打开导出的文件，iPad 真机，Safari。
 - 步骤（下次照用）：`git push github <提交>:refs/heads/prod`；从 main 手动触发 `gh workflow run deploy.yml --ref main`（推 prod 自己触发的那一次会失败，Pages 只许 main 部署）；`gh release create` 带备用版的 zip；butler 推 `html`、`local` 两条。
 
+**补丁 v0.24.10 三处都推了**（Claude Code · 2026-12-30，user：「再推一次几个紧急的bugpatch」）
+
+- 提交 `229c6071f`。修两处：打开带画的文件贴图不显示（v0.24.7 起，v0.24.8 正式版带着）；导出的模型在别的软件里沿 UV 接缝漏洞。
+- `npm test` 1900 过、0 红；完整随机乱走用[模型进出工单](model-exchange.md)里 v0.24.10 的记录（180 过）；itch 夹具 16 过，备用版冒烟 19 过，英文走查过；`probe-paint-display.mts` 过；在 itch 包里存一份带画的、换空白浏览器打开，笔迹在。
+- 线上核过：官网主程序和仓里逐字节一样，release 的包下载回来和本地一样，itch `html` #2993825、`local` #2993826，真的 itch 页面里启动是 v0.24.10、导出 GLB 下得下来。没核的和 v0.24.8 一样。
+
 ## 第 6 刀：网站搬到腾讯云 EdgeOne
 
 照[家族做法](../../../ai-docs/20261128-edgeone-pages-hosting.md)第三节的顺序做，坑看第四节。项目名照惯例 `catsup-site`，域名 `catsup.weebpaint.com`。GitHub Pages 照发，当热备。
